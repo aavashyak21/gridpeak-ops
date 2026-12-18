@@ -27,6 +27,7 @@ body{margin:0;background:var(--paper);color:var(--ink);font:16px/1.55 Inter,syst
 .ldemo button{border:1px solid var(--line);background:#fff;border-radius:99px;padding:6px 12px;margin:6px 6px 0 0;cursor:pointer;font:inherit;font-size:13px;min-height:36px}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 </style>
+<link rel="manifest" href="manifest.webmanifest"><meta name="theme-color" content="#1FDD8F"><link rel="apple-touch-icon" href="icon-192.png">
 </head>
 <body>
 <div id="app"></div>
@@ -83,7 +84,7 @@ a{color:inherit}
     <a href="#learnings" data-r="learnings">Learnings</a>
     <a href="#alerts" data-r="alerts">Alerts<span class="n" id="alertN" hidden></span></a>
   </nav>
-  <button class="btn g" id="logBtn">+ Log deployment</button><button class="btn l" data-signout>Sign out</button>
+  <button class="btn g" id="logBtn">+ Log deployment</button><button class="btn l" id="pushBtn">🔔 Phone alerts</button><button class="btn l" data-signout>Sign out</button>
 </div></header>
 
 <style>
@@ -861,6 +862,33 @@ db.collection('deployments').onSnapshot(s=>{deps=s.docs.map(d=>({id:d.id,...d.da
 render();setInterval(()=>{tick();render()},3000);
 };
 
+
+/* ---------- phone push notifications (team and admin) ---------- */
+(function(){
+  const msg=t=>{let el=document.getElementById('pushToast');if(!el){el=document.createElement('div');el.id='pushToast';el.style.cssText='position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:#0B1F17;color:#fff;padding:12px 18px;border-radius:14px;font:500 14px Inter,sans-serif;max-width:90vw;z-index:99999;box-shadow:0 6px 24px rgba(0,0,0,.25)';document.body.appendChild(el)}
+    el.textContent=t;el.style.display='block';clearTimeout(el._t);el._t=setTimeout(()=>el.style.display='none',6000)};
+  const b64=s=>{const p='='.repeat((4-s.length%4)%4),r=atob((s+p).replace(/-/g,'+').replace(/_/g,'/'));return Uint8Array.from([...r].map(c=>c.charCodeAt(0)))};
+  async function call(body){const{data:{session}}=await SB.auth.getSession();if(!session)throw new Error('Sign in again.');
+    const r=await fetch(GP_CONFIG.supabaseUrl+'/functions/v1/bms-push',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+session.access_token,apikey:GP_CONFIG.supabaseAnonKey},body:JSON.stringify(body)});
+    const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(j.error||'Something went wrong.');return j}
+  async function enable(){
+    if(!window.GP_USER||window.GP_USER.demo||!SB)return msg('Phone alerts need a real login, not the demo login.');
+    const ios=/iPhone|iPad|iPod/.test(navigator.userAgent),standalone=window.matchMedia('(display-mode: standalone)').matches||navigator.standalone;
+    if(!('serviceWorker'in navigator)||!('PushManager'in window)||!('Notification'in window))
+      return msg(ios&&!standalone?'On iPhone: tap Share, then Add to Home Screen, and open GridPeak from the home screen. Then try again.':'This browser can’t show phone alerts. Try Chrome.');
+    const perm=await Notification.requestPermission();if(perm!=='granted')return msg('Alerts are blocked. Allow notifications for this site in your browser settings.');
+    const reg=await navigator.serviceWorker.register('sw.js');await navigator.serviceWorker.ready;
+    const{publicKey}=await call({action:'key'});
+    let sub=await reg.pushManager.getSubscription();
+    if(!sub)sub=await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:b64(publicKey)});
+    const{data:{user}}=await SB.auth.getUser();
+    const{error}=await SB.from('bms_push_subs').upsert({endpoint:sub.endpoint,user_id:user.id,sub:sub.toJSON()});
+    if(error)throw new Error('Couldn’t save this phone: '+error.message);
+    const r=await call({action:'test'});
+    msg(r.sent?'Phone alerts are on. A test alert was sent.':'Saved this phone, but the test alert didn’t arrive. Try again in a minute.')}
+  document.addEventListener('click',async e=>{const b=e.target.closest('#pushBtn');if(!b)return;b.disabled=true;
+    try{await enable()}catch(x){msg(x.message||'Couldn’t turn on alerts.')}b.disabled=false});
+})();
 </script>
 </body>
 </html>
