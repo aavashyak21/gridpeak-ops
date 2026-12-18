@@ -1,5 +1,7 @@
 name: Build BMS APK
 on: [workflow_dispatch, push]
+permissions:
+  contents: write
 jobs:
   apk:
     runs-on: ubuntu-latest
@@ -27,3 +29,10 @@ jobs:
         with:
           name: GridPeak-BMS-APK
           path: bmsapk/android/app/build/outputs/apk/debug/app-debug.apk
+      - name: Publish APK as a download link
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp bmsapk/android/app/build/outputs/apk/debug/app-debug.apk GridPeak-BMS.apk
+          gh release delete bms-latest --yes --cleanup-tag || true
+          gh release create bms-latest GridPeak-BMS.apk --title "GridPeak BMS APK" --notes "Latest GridPeak BMS Android app. Built from the newest code."
