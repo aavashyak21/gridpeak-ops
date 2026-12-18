@@ -358,13 +358,14 @@ function seedDemo(m){const pad=n=>String(n).padStart(2,'0');const ds=d=>d.getFul
 /* ---------- sign in and route by role ---------- */
 let SB=null;
 function showLogin(msg){document.getElementById('app').innerHTML=document.getElementById('tpl-login').innerHTML;const f=document.getElementById('lform');
-  document.getElementById('ldemo').hidden=!DEMO;if(msg)document.getElementById('lerr').textContent=msg;
+  document.getElementById('ldemo').hidden=false;if(msg)document.getElementById('lerr').textContent=msg;
   f.addEventListener('submit',async e=>{e.preventDefault();const em=f.email.value.trim().toLowerCase(),pw=f.password.value,err=document.getElementById('lerr'),btn=f.querySelector('button');
     if(!em||!pw){err.textContent='Enter your email and password.';return}btn.disabled=true;err.textContent='';
     try{await signIn(em,pw)}catch(x){err.textContent=x.message||'Couldn’t sign in. Check your details.';btn.disabled=false}});
   document.querySelectorAll('[data-demo]').forEach(b=>b.onclick=()=>{f.email.value=b.dataset.demo;f.password.value=DEMO_PASS;f.requestSubmit()});
   f.email.focus()}
 async function signIn(email,pw){
+  if(DEMO_USERS[email]&&pw===DEMO_PASS){try{sessionStorage.setItem('gp_demo_user',email)}catch(e){}return boot({email,...DEMO_USERS[email],demo:true})}
   if(DEMO){const u=DEMO_USERS[email];if(!u||pw!==DEMO_PASS)throw new Error('Wrong email or password.');try{sessionStorage.setItem('gp_demo_user',email)}catch(e){}return boot({email,...u})}
   const{error}=await SB.auth.signInWithPassword({email,password:pw});if(error)throw new Error('Wrong email or password.');return loadProfile()}
 async function loadProfile(){const{data:{user}}=await SB.auth.getUser();if(!user)return showLogin();
@@ -372,16 +373,17 @@ async function loadProfile(){const{data:{user}}=await SB.auth.getUser();if(!user
   if(error||!p){await SB.auth.signOut();throw new Error('Your account isn’t set up yet. Ask GridPeak to give you access.')}
   return boot({email:user.email,role:p.role,customer_id:p.customer_id,name:p.name})}
 function boot(u){window.GP_USER=u;
-  window.GP_DB=makeStore(DEMO?localBackend():supabaseBackend(SB));
-  if(!DEMO&&GP_CONFIG.aiFunction)window.GP_AI=async(prompt,opts={})=>{const{data,error}=await SB.functions.invoke('ai-review',{body:{prompt}});if(error||!data?.text)throw{code:'upstream_error',message:String(error?.message||'no answer')};opts.onText?.({text:data.text,delta:data.text});return{text:data.text,truncated:false}};
+  window.GP_DB=makeStore(DEMO||u.demo?localBackend():supabaseBackend(SB));
+  if(!DEMO&&!u.demo&&GP_CONFIG.aiFunction)window.GP_AI=async(prompt,opts={})=>{const{data,error}=await SB.functions.invoke('ai-review',{body:{prompt}});if(error||!data?.text)throw{code:'upstream_error',message:String(error?.message||'no answer')};opts.onText?.({text:data.text,delta:data.text});return{text:data.text,truncated:false}};
   const team=u.role==='admin'||u.role==='team';
   if(!team&&!(u.role==='client'&&u.customer_id)){showLogin('Your account has no view assigned yet.');return}
   document.getElementById('app').innerHTML=document.getElementById(team?'tpl-internal':'tpl-client').innerHTML;
   document.title=team?'GridPeak BMS':'GridPeak';
-  if(team)window.bootInternal();else window.bootClient({customerId:u.customer_id,demo:DEMO});
+  if(team)window.bootInternal();else window.bootClient({customerId:u.customer_id,demo:DEMO||!!u.demo});
   document.addEventListener('click',async e=>{if(e.target.closest('[data-signout]')){try{sessionStorage.removeItem('gp_demo_user')}catch(x){}if(SB)await SB.auth.signOut();location.hash='';location.reload()}})}
 (async()=>{
-  if(!DEMO){if(!window.supabase){showLogin('Couldn’t load the sign-in service. Check the connection and reload.');return}SB=window.supabase.createClient(GP_CONFIG.supabaseUrl,GP_CONFIG.supabaseAnonKey);
+  if(!DEMO){let de=null;try{de=sessionStorage.getItem('gp_demo_user')}catch(e){}if(de&&DEMO_USERS[de]){boot({email:de,...DEMO_USERS[de],demo:true});return}
+    if(!window.supabase){showLogin('Couldn’t load the sign-in service. Check the connection and reload.');return}SB=window.supabase.createClient(GP_CONFIG.supabaseUrl,GP_CONFIG.supabaseAnonKey);
     const{data:{session}}=await SB.auth.getSession();if(session){try{await loadProfile()}catch(e){showLogin(e.message)}}else showLogin();return}
   let em=null;try{em=sessionStorage.getItem('gp_demo_user')}catch(e){}if(em&&DEMO_USERS[em])boot({email:em,...DEMO_USERS[em]});else showLogin()})();
 
