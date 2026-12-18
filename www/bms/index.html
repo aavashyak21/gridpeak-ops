@@ -1,0 +1,864 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#06121C">
+<title>GridPeak BMS</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Sora:wght@500;600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<style>
+/* Login: GridPeak paper and ink, one calm card */
+:root{--paper:#F5F8F4;--ink:#06121C;--green:#1EDB8E;--deep:#0FB873;--mut:#5B6B76;--line:rgba(6,18,28,.12)}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--paper);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif}
+.login{min-height:100vh;display:grid;place-items:center;padding:24px;background:radial-gradient(1200px 600px at 80% -10%,#DDF8EA 0,transparent 60%),var(--paper)}
+.lcard{width:min(420px,100%);background:#fff;border:1px solid var(--line);border-radius:22px;padding:32px;box-shadow:0 20px 60px rgba(6,18,28,.08)}
+.lbrand{display:flex;align-items:center;gap:12px;margin-bottom:22px}.lbrand b{font-family:Sora,Inter,sans-serif;font-size:24px;display:block;line-height:1}.lbrand small{color:var(--mut);font-size:12px}
+.lcard h1{font-family:Sora,Inter,sans-serif;font-size:26px;margin:0 0 6px}.lcard p{color:var(--mut);margin:0 0 20px;font-size:14px}
+.lcard label{display:grid;gap:6px;font-size:13px;font-weight:500;margin-bottom:14px}
+.lcard input{border:1px solid rgba(6,18,28,.18);border-radius:12px;padding:12px;font-size:16px;min-height:48px;font-family:inherit}
+.lcard input:focus{outline:2px solid var(--deep);border-color:transparent}
+.lbtn{width:100%;border:0;border-radius:999px;background:var(--green);color:var(--ink);font-weight:600;font-size:16px;min-height:50px;cursor:pointer;font-family:inherit}
+.lbtn:disabled{opacity:.6;cursor:wait}.lbtn:focus-visible{outline:3px solid var(--deep);outline-offset:2px}
+.lerr{color:#C2363A;font-size:13px;min-height:20px;margin:-4px 0 10px}
+.ldemo{margin-top:18px;background:#F3F7F4;border-radius:12px;padding:12px 14px;font-size:13px;color:var(--mut)}.ldemo b{color:var(--ink)}
+.ldemo button{border:1px solid var(--line);background:#fff;border-radius:99px;padding:6px 12px;margin:6px 6px 0 0;cursor:pointer;font:inherit;font-size:13px;min-height:36px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<div id="app"></div>
+<template id="tpl-login"><div class="login"><div class="lcard">
+<div class="lbrand"><svg width="34" height="40" viewBox="0 0 64 76" aria-hidden="true"><rect x="22" y="1" width="20" height="8" rx="3" fill="#06121C"/><rect x="5" y="13" width="54" height="59" rx="13" fill="none" stroke="#06121C" stroke-width="7"/><path d="M12 50L37 28L49 44L40 53L37.5 42L12.5 64Z" fill="#1EDB8E"/></svg><span><b>GridPeak</b><small>Silent battery systems · An Aavashyak company</small></span></div>
+<h1>Sign in</h1><p>Team members see the full BMS. Clients see their own properties and events.</p>
+<form id="lform" novalidate><label>Email<input name="email" type="email" autocomplete="username" required></label>
+<label>Password<input name="password" type="password" autocomplete="current-password" required></label>
+<div class="lerr" id="lerr" role="alert"></div><button class="lbtn" type="submit">Sign in</button></form>
+<div class="ldemo" id="ldemo" hidden><b>Demo mode.</b> No server connected yet, so data stays in this browser. Try:<br>
+<button type="button" data-demo="team@gridpeak.demo">Team: team@gridpeak.demo</button><button type="button" data-demo="ihcl@gridpeak.demo">Client: ihcl@gridpeak.demo</button><br>Password: gridpeak</div>
+</div></div></template>
+<template id="tpl-internal">
+<style>
+/* VOICE: calm control room for a small crew, plain words, light and airy
+   IDEA: a hotel engineering logbook that drills from customer to property to trolley
+   PICTURE: the live power flow of each GPS Brain, grid and battery feeding the event
+   COLOUR and TYPE: GridPeak paper and ink, green for power, cyan battery, violet grid; Sora + Inter
+   LAYOUT: breadcrumb drill-down, big system cards, then detail panels */
+:root{color-scheme:light;--paper:#F5F8F4;--card:#fff;--ink:#06121C;--mut:#5B6B76;--line:rgba(6,18,28,.1);--green:#1EDB8E;--deep:#0FB873;--cyan:#16B8D6;--violet:#8B5CF6;--amber:#E8950C;--red:#E5484D;--soft:#EAF7EF}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--paper);color:var(--ink);font:15px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:Sora,Inter,sans-serif;margin:0;line-height:1.15;text-wrap:balance}
+button,input,select,textarea{font:inherit;color:inherit}
+a{color:inherit}
+.wrap{max-width:1240px;margin:0 auto;padding:0 max(4vw,16px)}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+
+<style>
+.top{background:var(--card);border-bottom:1px solid var(--line);position:sticky;top:0;z-index:5}
+.top .wrap{display:flex;align-items:center;gap:18px;min-height:64px;flex-wrap:wrap;padding-block:8px}
+.brand{display:flex;align-items:center;gap:10px;text-decoration:none}
+.brand b{font-family:Sora;font-size:19px}.brand small{display:block;color:var(--mut);font-size:12px;line-height:1}
+.nav{display:flex;gap:4px;flex-wrap:wrap;margin-left:auto}
+.nav a{padding:9px 14px;border-radius:999px;text-decoration:none;color:var(--mut);font-weight:500}
+.nav a.on{background:var(--soft);color:var(--ink)}
+.nav a .n{background:var(--red);color:#fff;border-radius:99px;padding:0 6px;font-size:11px;margin-left:4px}
+.btn{border:0;border-radius:999px;padding:11px 18px;background:var(--ink);color:#fff;font-weight:600;cursor:pointer;min-height:44px}
+.btn.g{background:var(--green);color:var(--ink)}.btn.l{background:transparent;border:1px solid var(--line);color:var(--ink)}
+.btn.r{background:#FDECEC;color:#A12C2F}
+.btn:focus-visible,.nav a:focus-visible,.card:focus-visible{outline:3px solid var(--deep);outline-offset:2px}
+.crumbs{display:flex;gap:8px;flex-wrap:wrap;align-items:center;color:var(--mut);font-size:14px;padding:18px 0 4px}
+.crumbs a{text-decoration:none}.crumbs a:hover{color:var(--ink)}.crumbs span.sep{opacity:.5}
+</style>
+<header class="top"><div class="wrap">
+  <a class="brand" href="#customers">
+    <svg width="28" height="33" viewBox="0 0 64 76" aria-hidden="true"><rect x="22" y="1" width="20" height="8" rx="3" fill="#06121C"/><rect x="5" y="13" width="54" height="59" rx="13" fill="none" stroke="#06121C" stroke-width="7"/><path d="M12 50L37 28L49 44L40 53L37.5 42L12.5 64Z" fill="#1EDB8E"/></svg>
+    <span><b>GridPeak</b><small>BMS · team view</small></span>
+  </a>
+  <nav class="nav" id="nav">
+    <a href="#customers" data-r="customers">Customers</a>
+    <a href="#deployments" data-r="deployments">Deployments</a>
+    <a href="#learnings" data-r="learnings">Learnings</a>
+    <a href="#alerts" data-r="alerts">Alerts<span class="n" id="alertN" hidden></span></a>
+  </nav>
+  <button class="btn g" id="logBtn">+ Log deployment</button><button class="btn l" data-signout>Sign out</button>
+</div></header>
+
+<style>
+.page{padding-bottom:64px}
+.head{display:flex;justify-content:space-between;align-items:end;gap:16px;flex-wrap:wrap;margin:6px 0 22px}
+.head h1{font-size:clamp(28px,4vw,42px)}.head p{margin:6px 0 0;color:var(--mut);max-width:60ch}
+.grid{display:grid;gap:16px;grid-template-columns:repeat(auto-fill,minmax(min(100%,320px),1fr))}
+.card{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:20px;text-decoration:none;display:block}
+a.card{transition:transform .15s,box-shadow .15s}a.card:hover{transform:translateY(-2px);box-shadow:0 10px 30px rgba(6,18,28,.08)}
+.card h2{font-size:22px}.card h3{font-size:17px}
+.muted{color:var(--mut)}.small{font-size:13px}
+.chip{display:inline-flex;align-items:center;gap:6px;padding:4px 10px;border-radius:999px;background:#EEF2EF;font-size:13px;font-weight:500;white-space:nowrap}
+.chip.live{background:#DDF8EA;color:#0A6B43}.chip.up{background:#E7F4FB;color:#0D5F78}.chip.idle{background:#EEF2EF;color:#4A5963}.chip.warn{background:#FFF1D6;color:#7A4C00}.chip.bad{background:#FDECEC;color:#A12C2F}
+.dot{width:8px;height:8px;border-radius:50%;background:currentColor}
+.chip.live .dot{animation:pulse 1.6s infinite}@keyframes pulse{50%{opacity:.3}}
+.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.kv{display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:12px;margin-top:14px}
+.kv div b{display:block;font-family:Sora;font-size:22px;white-space:nowrap}.kv div span{font-size:12px;color:var(--mut)}
+.empty{border:1.5px dashed var(--line);border-radius:18px;padding:28px;text-align:center;color:var(--mut);background:rgba(255,255,255,.5)}
+.sec{margin-top:28px}.sec>h2{font-size:20px;margin-bottom:12px}
+.mix{height:10px;border-radius:99px;background:#EEF2EF;display:flex;overflow:hidden;margin-top:12px}
+.mix i{display:block;height:100%}
+.legend{display:flex;gap:14px;flex-wrap:wrap;font-size:12px;color:var(--mut);margin-top:6px}.legend i{display:inline-block;width:9px;height:9px;border-radius:3px;margin-right:5px;vertical-align:-1px}
+</style>
+<main class="wrap page">
+  <div class="crumbs" id="crumbs"></div>
+  <div id="view"><p class="muted">Loading your fleet…</p></div>
+</main>
+
+<style>
+.sys{display:grid;grid-template-columns:auto 1fr;gap:18px;align-items:center}
+.ring{width:108px;height:108px}
+.ring text{font-family:Sora;font-weight:600}
+.flow{width:100%;max-width:640px;height:auto;display:block;margin:auto}
+.flow text{font-family:Inter;font-size:13px;fill:var(--ink)}
+.flow .lbl{font-family:Sora;font-size:15px;font-weight:600}
+.flow .run{stroke-dasharray:6 8;animation:flow 1s linear infinite}@keyframes flow{to{stroke-dashoffset:-14}}
+.two{display:grid;gap:16px;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr))}
+.ph{display:grid;grid-template-columns:28px 1fr 92px;gap:10px;align-items:center;margin:10px 0}
+.ph .bar{height:12px;background:#EEF2EF;border-radius:99px;overflow:hidden}.ph .bar i{display:block;height:100%;border-radius:99px}
+.ph b{font-family:Sora}.ph span{text-align:right;font-size:13px;white-space:nowrap}
+.chart{position:relative;height:200px}.chart svg{position:absolute;inset:0;width:100%;height:100%}
+.hearts{display:grid;gap:12px;grid-template-columns:repeat(auto-fill,minmax(min(100%,220px),1fr))}
+.heart{border:1px solid var(--line);border-radius:14px;padding:14px;background:#FBFDFB}
+.heart .soc{height:8px;background:#EEF2EF;border-radius:99px;overflow:hidden;margin:8px 0}.heart .soc i{display:block;height:100%;background:var(--cyan)}
+.heart dl{display:grid;grid-template-columns:1fr auto;gap:2px 10px;margin:0;font-size:13px}.heart dt{color:var(--mut)}.heart dd{margin:0;text-align:right;white-space:nowrap}
+.deploy{display:grid;gap:4px}
+.eq{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
+table{width:100%;border-collapse:collapse;background:var(--card);border-radius:16px;overflow:hidden;border:1px solid var(--line)}
+th,td{text-align:left;padding:12px 14px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-size:12px;color:var(--mut);font-weight:600;background:#FAFCFA}
+tr:last-child td{border-bottom:0}
+.tabs{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:14px}
+.tabs button{border:1px solid var(--line);background:var(--card);border-radius:99px;padding:8px 14px;cursor:pointer;min-height:40px}
+.tabs button.on{background:var(--ink);color:#fff;border-color:var(--ink)}
+.alert{display:grid;grid-template-columns:auto 1fr auto;gap:14px;align-items:center;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px 16px;margin-bottom:10px}
+.alert .ic{width:36px;height:36px;border-radius:12px;display:grid;place-items:center;font-weight:700;font-family:Sora}
+.venues{display:grid;gap:16px;grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr))}
+.vlist{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+.sample{font-size:12px;color:var(--mut);margin-top:8px}
+@media(max-width:600px){.sys{grid-template-columns:1fr}.ring{margin:auto}
+ table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flow-root;border:0;padding:3px 14px;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;color:var(--mut);font-size:12px}.stack td:empty{display:none}}
+</style>
+
+<style>
+.ov{position:fixed;inset:0;background:rgba(6,18,28,.45);display:grid;place-items:center;padding:16px;z-index:20}
+.ov[hidden]{display:none}
+.dlg{background:var(--card);border-radius:20px;width:min(640px,100%);max-height:92vh;overflow:auto;padding:24px}
+.dlg h2{font-size:22px;margin-bottom:4px}
+.f{display:grid;gap:14px;grid-template-columns:1fr 1fr;margin-top:16px}
+.f label{display:grid;gap:6px;font-size:13px;font-weight:500}.f [hidden]{display:none}.f .full{grid-column:1/-1}
+.f input,.f select,.f textarea{border:1px solid rgba(6,18,28,.18);border-radius:12px;padding:11px 12px;font-size:16px;background:#fff;min-height:46px}
+.f input:focus,.f select:focus,.f textarea:focus{outline:2px solid var(--deep);border-color:transparent}
+.picks{display:flex;flex-wrap:wrap;gap:8px}
+.picks label{display:flex;align-items:center;gap:8px;border:1px solid var(--line);border-radius:99px;padding:9px 14px;cursor:pointer;font-weight:500;min-height:44px}
+.picks input{width:18px;height:18px;min-height:0;accent-color:var(--deep)}
+.picks label:has(input:checked){background:#DDF8EA;border-color:#9BE7C2}
+.err{color:var(--red);font-size:13px;min-height:18px}
+.presets{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px;margin-top:14px}
+.preset{border:1px solid var(--line);background:#fff;border-radius:14px;padding:10px 12px;text-align:left;cursor:pointer;min-height:56px}
+.preset b{display:block;font-size:14px}.preset span{font-size:12px;color:var(--mut)}.preset.sug{border-color:#9BE7C2;background:#F3FCF7}
+.preset:focus-visible{outline:3px solid var(--deep)}
+.f label.tog{display:flex;align-items:center;gap:10px;align-self:end;min-height:46px;font-size:14px}.f label.tog input{width:20px;height:20px;min-height:0;accent-color:var(--deep)}
+.diff{background:#FFF8EA;border:1px solid #F3D9A4;border-radius:12px;padding:12px 14px;font-size:14px;display:grid;gap:4px}
+.lrow{grid-template-columns:64px 1fr 150px}
+.pw{font-size:13px;color:#0A6B43;background:#F0FBF5;border-radius:10px;padding:6px 10px;margin-top:8px;display:inline-block}
+.plist{display:grid;gap:4px;margin-top:10px;font-size:14px}.plist .pl b{display:inline-block;min-width:58px}
+.ms{border:1px solid rgba(6,18,28,.18);border-radius:12px;background:#fff}.ms summary{padding:12px;cursor:pointer;min-height:46px;font-size:15px;list-style:none}.ms summary::after{content:'▾';float:right;color:var(--mut)}.ms[open] summary{border-bottom:1px solid var(--line)}
+.msl{display:flex;flex-wrap:wrap;gap:8px;padding:10px 12px}.msl label{display:flex;align-items:center;gap:8px;border:1px solid var(--line);border-radius:99px;padding:8px 14px;min-height:44px;font-weight:500;cursor:pointer}.msl input{width:18px;height:18px;accent-color:var(--deep)}.msl label:has(input:checked){background:#DDF8EA;border-color:#9BE7C2}
+.eqcatbox{border:1px solid var(--line);border-radius:14px;padding:12px;margin-top:10px;background:#FBFDFB}
+.eqhead,.eqrow{display:grid;grid-template-columns:minmax(0,3fr) 70px 96px 78px 36px;gap:8px;align-items:center}.eqhead{font-size:11px;color:var(--mut);margin:8px 0 4px}
+.eqrow{margin-bottom:6px}.eqrow input,.eqrow select{border:1px solid rgba(6,18,28,.18);border-radius:10px;padding:9px 10px;font-size:16px;background:#fff;min-height:44px;width:100%}
+.x{border:0;background:#F1F4F2;border-radius:10px;min-height:44px;cursor:pointer;font-size:18px}.lnk{border:0;background:none;color:#0A6B43;font-weight:600;cursor:pointer;padding:8px 0}
+.est{margin-top:10px;font-size:13px;background:#F3F7F4;border-radius:12px;padding:10px 12px}.wn{color:#7A4C00;background:#FFF4DF;border-radius:10px;padding:8px 10px;margin-top:8px;font-size:13px}
+.ai{white-space:pre-wrap;background:#F4F1FE;border-radius:14px;padding:14px 16px;margin-top:14px;font-size:14px;line-height:1.6}
+@media(max-width:600px){.eqhead{display:none}.eqrow{grid-template-columns:1fr 1fr 1fr 44px;padding-bottom:6px;border-bottom:1px dashed var(--line)}.eqrow .ety{grid-column:1/-1}}
+.vx{border:0;background:none;cursor:pointer;font-size:16px;margin-left:4px;color:var(--mut);min-width:24px;min-height:24px}.vx:hover{color:var(--red)}
+button[disabled]{opacity:.45;cursor:not-allowed}
+.note-pend{background:#FFF8EA;color:#7A4C00;border-radius:12px;padding:10px 12px;margin-top:12px;font-size:14px}
+.acts{display:flex;gap:10px;justify-content:flex-end;flex-wrap:wrap;margin-top:18px}
+@media(max-width:600px){.f{grid-template-columns:1fr}}
+</style>
+<div class="ov" id="ov" hidden><div class="dlg" role="dialog" aria-modal="true" aria-labelledby="dlgT" id="dlg"></div></div>
+
+
+</template>
+<template id="tpl-client">
+<style>
+/* VOICE: hospitality concierge, warm and reassuring, zero jargon
+   IDEA: an event-night status card the banqueting team glances at, like a flight board for power
+   PICTURE: a big battery gauge with time left and where tonight's power comes from
+   COLOUR and TYPE: GridPeak paper, ink and green, cyan battery, violet venue power; Sora + Inter
+   LAYOUT: property list, then one large card per system, then impact and history */
+:root{color-scheme:light;--paper:#F5F8F4;--card:#fff;--ink:#06121C;--mut:#5B6B76;--line:rgba(6,18,28,.1);--green:#1EDB8E;--deep:#0FB873;--cyan:#16B8D6;--violet:#8B5CF6;--amber:#E8950C;--red:#E5484D}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--paper);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:Sora,Inter,sans-serif;margin:0;line-height:1.12;text-wrap:balance}
+a{color:inherit}button{font:inherit}
+.wrap{max-width:1180px;margin:0 auto;padding:0 max(4vw,16px)}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+
+<style>
+.top{background:var(--ink);color:#fff}
+.top .wrap{display:flex;align-items:center;gap:14px;min-height:68px;flex-wrap:wrap;padding-block:10px}
+.brand{display:flex;align-items:center;gap:10px;text-decoration:none}
+.brand b{font-family:Sora;font-size:19px}.brand small{display:block;color:#9FB3BF;font-size:12px;line-height:1.1}
+.cnav{display:flex;gap:4px;margin-left:auto}.cnav a{color:#C9D6DD;text-decoration:none;padding:9px 14px;border-radius:99px;font-weight:500}.cnav a.on{background:rgba(255,255,255,.12);color:#fff}.cnav a:focus-visible{outline:3px solid var(--green)}
+.out{background:transparent;color:#C9D6DD;border:1px solid rgba(255,255,255,.25);border-radius:99px;padding:9px 14px;cursor:pointer;min-height:44px;font:inherit}.out:hover{color:#fff}
+.cust{display:flex;align-items:center;gap:10px;font-size:14px;color:#C9D6DD}
+.cust b{color:#fff;font-family:Sora;font-size:15px}
+.help{background:var(--green);color:var(--ink);text-decoration:none;border-radius:99px;padding:10px 16px;font-weight:600;white-space:nowrap;min-height:44px;display:inline-flex;align-items:center}
+.crumbs{display:flex;gap:8px;flex-wrap:wrap;color:var(--mut);font-size:14px;padding:20px 0 6px}
+.crumbs a{text-decoration:none}.crumbs a:hover{color:var(--ink)}
+</style>
+<header class="top"><div class="wrap">
+  <a class="brand" href="#properties">
+    <svg width="28" height="33" viewBox="0 0 64 76" aria-hidden="true"><rect x="22" y="1" width="20" height="8" rx="3" fill="#fff"/><rect x="5" y="13" width="54" height="59" rx="13" fill="none" stroke="#fff" stroke-width="7"/><path d="M12 50L37 28L49 44L40 53L37.5 42L12.5 64Z" fill="#1EDB8E"/></svg>
+    <span><b>GridPeak</b><small>Silent battery power</small></span>
+  </a>
+  <nav class="cnav" id="nav"><a href="#properties" data-r="properties">Properties</a><a href="#events" data-r="events">Events</a></nav>
+  <div class="cust"><span>Prepared for</span><b id="custName"></b></div>
+  <a class="help" href="tel:+919819155039">Call us · +91 98191 55039</a><button class="out" data-signout>Sign out</button>
+</div></header>
+
+<style>
+.page{padding-bottom:56px}
+.head{margin:4px 0 22px}.head h1{font-size:clamp(28px,4.2vw,44px)}.head p{margin:8px 0 0;color:var(--mut);max-width:62ch}
+.card{background:var(--card);border:1px solid var(--line);border-radius:22px;padding:22px;text-decoration:none;display:block}
+a.card{transition:transform .15s,box-shadow .15s}a.card:hover{transform:translateY(-2px);box-shadow:0 12px 32px rgba(6,18,28,.08)}
+a.card:focus-visible,.help:focus-visible{outline:3px solid var(--deep);outline-offset:2px}
+.grid{display:grid;gap:18px;grid-template-columns:repeat(auto-fit,minmax(min(100%,440px),1fr));align-items:start}
+.chip{display:inline-flex;align-items:center;gap:6px;padding:5px 11px;border-radius:99px;background:#EEF2EF;font-size:13px;font-weight:500;white-space:nowrap}
+.chip.live{background:#DDF8EA;color:#0A6B43}.chip.idle{color:#4A5963}
+.dot{width:8px;height:8px;border-radius:50%;background:currentColor}.chip.live .dot{animation:p 1.6s infinite}@keyframes p{50%{opacity:.3}}
+.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}.between{justify-content:space-between}
+.muted{color:var(--mut)}.small{font-size:13px}
+.sample{font-size:12px;color:var(--mut);margin:10px 0 0}
+.hero{display:grid;grid-template-columns:auto 1fr;gap:24px;align-items:center;margin-top:16px}
+.gauge{width:150px;height:150px}.gauge text{font-family:Sora;font-weight:600}
+.big{font-family:Sora;font-size:clamp(30px,4vw,40px);font-weight:600;line-height:1;white-space:nowrap}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:16px}
+.stats span{display:block;font-size:13px;color:var(--mut);margin-top:6px}
+.mix{height:12px;border-radius:99px;background:#EEF2EF;display:flex;overflow:hidden;margin-top:18px}.mix i{height:100%}
+.legend{display:flex;gap:16px;flex-wrap:wrap;font-size:13px;color:var(--mut);margin-top:8px}.legend i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:6px;vertical-align:-1px}
+.eq{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}
+.eq .chip{background:#F1F6F2}
+.note{border-radius:14px;padding:12px 14px;margin-top:16px;font-size:14px}
+.note.ok{background:#EFFBF4;color:#0A5B3A}.note.warn{background:#FFF4DF;color:#7A4C00}
+@media(max-width:600px){.hero{grid-template-columns:1fr;justify-items:center;text-align:center}.hero .stats{width:100%;text-align:center}}
+</style>
+<main class="wrap page">
+  <div class="crumbs" id="crumbs"></div>
+  <div id="view"></div>
+</main>
+
+<style>
+.impact{background:var(--ink);color:#fff;border-radius:22px;padding:26px;margin-top:22px;display:grid;gap:20px;grid-template-columns:repeat(auto-fit,minmax(170px,1fr))}
+.impact b{display:block;font-family:Sora;font-size:clamp(28px,3.6vw,36px);color:var(--green);white-space:nowrap}
+.impact span{color:#B9C9D2;font-size:14px}
+.sec{margin-top:30px}.sec>h2{font-size:21px;margin-bottom:12px}
+.chart{position:relative;height:220px;margin-top:10px}.chart svg{position:absolute;inset:0;width:100%;height:100%}
+table{width:100%;border-collapse:collapse;background:var(--card);border:1px solid var(--line);border-radius:18px;overflow:hidden}
+th,td{text-align:left;padding:13px 16px;border-bottom:1px solid var(--line)}th{font-size:12px;color:var(--mut);background:#FAFCFA;font-weight:600}
+td.n,th.n{text-align:right;white-space:nowrap}tr:last-child td{border-bottom:0}
+@media(max-width:600px){table{font-size:14px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flow-root;border:0;padding:3px 16px;padding-inline-start:9em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:8.5em;margin-inline-start:-9em;color:var(--mut);font-size:12px}}
+.tabs{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px}
+.tabs button{border:1px solid var(--line);background:var(--card);border-radius:99px;padding:9px 16px;cursor:pointer;min-height:44px;font-weight:500}
+.tabs button.on{background:var(--ink);color:#fff;border-color:var(--ink)}.tabs button:focus-visible{outline:3px solid var(--deep);outline-offset:2px}
+.tabs .c{opacity:.6;margin-left:4px}
+.chip.up{background:#E7F4FB;color:#0D5F78}.chip.done{background:#EEF2EF;color:#4A5963}
+.empty{border:1.5px dashed var(--line);border-radius:18px;padding:28px;text-align:center;color:var(--mut)}
+footer{color:var(--mut);font-size:13px;padding:24px 0 40px;border-top:1px solid var(--line)}
+</style>
+<footer class="wrap">GridPeak Systems, an Aavashyak company · aavashyak.tech/gridpeak · Questions during an event? Call or WhatsApp +91 98191 55039</footer>
+
+
+</template>
+<script>
+
+/* =====================================================================
+   GridPeak BMS: one app, two views.
+   Team logins (role admin or team) open the internal dashboard.
+   Client logins (role client + customer_id) open the client view for that customer only.
+
+   SETUP: fill GP_CONFIG below with your Supabase project URL and anon (public) key.
+   Leave them empty to run in DEMO mode (data kept in this browser only).
+   See README-for-developer.md and supabase-setup.sql.
+   ===================================================================== */
+const GP_CONFIG={
+  supabaseUrl:'https://hepfdpvylibchdjacdkk.supabase.co',        // e.g. https://xxxx.supabase.co
+  supabaseAnonKey:'sb_publishable_uX52d4TMAFgu_zG_QDBZwg_X3P-8f6I',    // public anon key (safe in the browser; access is enforced by RLS)
+  aiFunction:false       // true once the 'ai-review' edge function is deployed (Learnings page review)
+};
+const DEMO=!GP_CONFIG.supabaseUrl||!GP_CONFIG.supabaseAnonKey;
+const DEMO_USERS={'team@gridpeak.demo':{role:'admin',name:'GridPeak team'},'ihcl@gridpeak.demo':{role:'client',customer_id:'ihcl',name:'IHCL'}};
+const DEMO_PASS='gridpeak';
+
+/* ---------- data layer: a small document store with live updates ----------
+   API used by both views: db.collection(c).onSnapshot(fn) / .orderBy(f,dir).limit(n)
+   db.doc('collection/id').get() / set(obj) / update(obj) / delete()
+   Supabase: one table public.docs (collection, id, data jsonb), realtime enabled. */
+const merge=(a,b)=>{const o={...(a||{})};for(const[k,v]of Object.entries(b||{}))o[k]=v&&typeof v==='object'&&!Array.isArray(v)&&o[k]&&typeof o[k]==='object'?merge(o[k],v):v;return o};
+const snapDoc=(id,data)=>({id,exists:data!=null,data:()=>data??undefined,metadata:{fromCache:false,hasPendingWrites:false}});
+const qsnap=rows=>({docs:rows,size:rows.length,empty:!rows.length,metadata:{fromCache:false,hasPendingWrites:false},docChanges:()=>[]});
+function shape(rows,o){if(o.order){const[f,dir]=o.order;rows.sort((a,b)=>{const x=a.data()?.[f],y=b.data()?.[f];return(x>y?1:x<y?-1:0)*(dir==='desc'?-1:1)})}return o.limit?rows.slice(0,o.limit):rows}
+function makeStore(backend){
+  function query(col,o={}){return{
+    orderBy:(f,dir='asc')=>query(col,{...o,order:[f,dir]}),limit:n=>query(col,{...o,limit:n}),where:()=>query(col,o),
+    get:async()=>qsnap(shape(await backend.list(col),o)),
+    onSnapshot(next,err){let alive=true;const load=async()=>{try{const r=await backend.list(col);alive&&next(qsnap(shape(r,o)))}catch(e){err&&err({code:'unavailable',message:String(e?.message||e)})}};load();const off=backend.watch(col,load);return()=>{alive=false;off()}},
+    doc:id=>doc(col+'/'+(id||('x'+Date.now().toString(36)+Math.random().toString(36).slice(2,6)))),
+    add:async d=>{const r=query(col).doc();await r.set(d);return r}}}
+  function doc(path){const i=path.lastIndexOf('/'),col=path.slice(0,i),id=path.slice(i+1);return{id,path,
+    get:async()=>snapDoc(id,await backend.get(col,id)),
+    set:async d=>backend.put(col,id,d),
+    update:async d=>{const cur=await backend.get(col,id);if(cur==null)throw{code:'invalid_argument',message:'missing'};return backend.put(col,id,merge(cur,d))},
+    delete:async()=>backend.del(col,id),
+    onSnapshot(next){let alive=true;const load=async()=>{alive&&next(snapDoc(id,await backend.get(col,id)))};load();const off=backend.watch(col,load);return()=>{alive=false;off()}},
+    collection:c=>query(path+'/'+c)}}
+  return{doc,collection:c=>query(c)}}
+
+function localBackend(){
+  const KEY='gp_demo_docs';let mem={};try{mem=JSON.parse(localStorage.getItem(KEY)||'{}')}catch(e){}
+  const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(mem))}catch(e){}};const subs={};
+  const fire=col=>(subs[col]||[]).forEach(f=>setTimeout(f,0));
+  const be={list:async col=>Object.entries(mem).filter(([k])=>k.slice(0,k.lastIndexOf('/'))===col).map(([k,v])=>snapDoc(k.slice(k.lastIndexOf('/')+1),v)),
+    get:async(col,id)=>mem[col+'/'+id]??null,put:async(col,id,d)=>{mem[col+'/'+id]=JSON.parse(JSON.stringify(d));save();fire(col)},
+    del:async(col,id)=>{delete mem[col+'/'+id];save();fire(col)},watch:(col,f)=>{(subs[col]=subs[col]||[]).push(f);return()=>{subs[col]=subs[col].filter(x=>x!==f)}}};
+  if(!Object.keys(mem).length)seedDemo(mem),save();return be}
+
+function supabaseBackend(sb){
+  const fail=e=>{throw{code:'invalid_argument',message:e.message}};
+  return{list:async col=>{const{data,error}=await sb.from('bms_docs').select('id,data').eq('collection',col);if(error)throw error;return data.map(r=>snapDoc(r.id,r.data))},
+    get:async(col,id)=>{const{data,error}=await sb.from('bms_docs').select('data').eq('collection',col).eq('id',id).maybeSingle();if(error)throw error;return data?data.data:null},
+    put:async(col,id,d)=>{const{error}=await sb.from('bms_docs').upsert({collection:col,id,data:d,updated_at:new Date().toISOString()});if(error)fail(error)},
+    del:async(col,id)=>{const{error}=await sb.from('bms_docs').delete().eq('collection',col).eq('id',id);if(error)fail(error)},
+    watch:(col,f)=>{let t;const deb=()=>{clearTimeout(t);t=setTimeout(f,250)};const ch=sb.channel('docs-'+col+'-'+Math.random().toString(36).slice(2)).on('postgres_changes',{event:'*',schema:'public',table:'bms_docs',filter:'collection=eq.'+col},deb).subscribe();return()=>{clearTimeout(t);sb.removeChannel(ch)}}}}
+
+function seedDemo(m){const pad=n=>String(n).padStart(2,'0');const ds=d=>d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate());const tm=d=>pad(d.getHours())+':'+pad(d.getMinutes());
+  const now=new Date(),st=new Date(now-2*36e5),en=new Date(+now+3.5*36e5),tmw=new Date(+now+864e5),past=new Date(+now-3*864e5);
+  m['customers/ihcl']={name:'IHCL',full:'Indian Hotels Company Limited',properties:[
+    {id:'taj-lands-end',name:'Taj Lands End',city:'Mumbai',systems:['brain-1','brain-2'],venues:{indoor:['Main Ballroom','Ocean View','Salcette 1','Salcette 2','Salcette 3','Konkan','Malabar'],outdoor:['Seaside Lawns','Poolside Upper Lawn','Poolside Lower Lawn']}},
+    {id:'taj-mahal-palace',name:'Taj Mahal Palace',city:'Mumbai',systems:[],venues:{indoor:[],outdoor:[]}}]};
+  m['systems/brain-1']={name:'GPS Brain 1',hearts:[1,2,3,4],owner:'GridPeak',model:'Deye SUN-20K-SG05LP3',inverterSn:'',loggerSn:'',deyeId:'',createdAt:'2026-12-06T00:00:00.000Z'};
+  m['systems/brain-2']={name:'GPS Brain 2',hearts:[5,6,7,8],owner:'GridPeak',model:'Deye SUN-20K-SG05LP3',inverterSn:'',loggerSn:'',deyeId:'',createdAt:'2026-12-06T00:00:01.000Z'};
+  const base={customerId:'ihcl',customerName:'IHCL',propertyId:'taj-lands-end',propertyName:'Taj Lands End',client:'',notes:'',createdAt:now.toISOString(),updatedAt:now.toISOString()};
+  m['deployments/demo-live']={...base,systemId:'brain-1',venue:'Main Ballroom',venueType:'Indoor',event:'Sangeet evening',crew:'Sunil',date:ds(st),start:tm(st),end:tm(en),grid:5,equipment:['Sound','LED','Lights'],items:[{cat:'Sound',type:'Line array top',qty:4,w:1000,ph:'Auto'},{cat:'Sound',type:'Subwoofer',qty:2,w:1500,ph:'Auto'},{cat:'LED',type:'LED wall panel (per sq m)',qty:24,w:300,ph:'Auto'},{cat:'Lights',type:'Moving head',qty:8,w:350,ph:'Auto'}]};
+  m['deployments/demo-next']={...base,systemId:'brain-2',venue:'Seaside Lawns',venueType:'Outdoor',event:'Cocktails by the sea',crew:'Sujeet',date:ds(tmw),start:'19:00',end:'23:30',grid:10,equipment:['Lights','Sound'],items:[{cat:'Lights',type:'Uplighter',qty:30,w:60,ph:'Auto'},{cat:'Sound',type:'Powered speaker',qty:4,w:800,ph:'Auto'}]};
+  m['deployments/demo-done']={...base,systemId:'brain-2',venue:'Salcette 1',venueType:'Indoor',event:'Product launch',crew:'Sunil',date:ds(past),start:'18:00',end:'22:00',grid:5,endedAt:new Date(+past+4*36e5).toISOString(),equipment:['LED','Sound'],items:[{cat:'LED',type:'LED wall panel (per sq m)',qty:16,w:300,ph:'Auto'},{cat:'Sound',type:'Powered speaker',qty:4,w:800,ph:'Auto'}],measured:{avgKw:4.1,peakKw:5.6,kwh:16.4,hrs:4}}}
+
+/* ---------- sign in and route by role ---------- */
+let SB=null;
+function showLogin(msg){document.getElementById('app').innerHTML=document.getElementById('tpl-login').innerHTML;const f=document.getElementById('lform');
+  document.getElementById('ldemo').hidden=!DEMO;if(msg)document.getElementById('lerr').textContent=msg;
+  f.addEventListener('submit',async e=>{e.preventDefault();const em=f.email.value.trim().toLowerCase(),pw=f.password.value,err=document.getElementById('lerr'),btn=f.querySelector('button');
+    if(!em||!pw){err.textContent='Enter your email and password.';return}btn.disabled=true;err.textContent='';
+    try{await signIn(em,pw)}catch(x){err.textContent=x.message||'Couldn’t sign in. Check your details.';btn.disabled=false}});
+  document.querySelectorAll('[data-demo]').forEach(b=>b.onclick=()=>{f.email.value=b.dataset.demo;f.password.value=DEMO_PASS;f.requestSubmit()});
+  f.email.focus()}
+async function signIn(email,pw){
+  if(DEMO){const u=DEMO_USERS[email];if(!u||pw!==DEMO_PASS)throw new Error('Wrong email or password.');try{sessionStorage.setItem('gp_demo_user',email)}catch(e){}return boot({email,...u})}
+  const{error}=await SB.auth.signInWithPassword({email,password:pw});if(error)throw new Error('Wrong email or password.');return loadProfile()}
+async function loadProfile(){const{data:{user}}=await SB.auth.getUser();if(!user)return showLogin();
+  const{data:p,error}=await SB.from('bms_profiles').select('role,customer_id,name').eq('id',user.id).maybeSingle();
+  if(error||!p){await SB.auth.signOut();throw new Error('Your account isn’t set up yet. Ask GridPeak to give you access.')}
+  return boot({email:user.email,role:p.role,customer_id:p.customer_id,name:p.name})}
+function boot(u){window.GP_USER=u;
+  window.GP_DB=makeStore(DEMO?localBackend():supabaseBackend(SB));
+  if(!DEMO&&GP_CONFIG.aiFunction)window.GP_AI=async(prompt,opts={})=>{const{data,error}=await SB.functions.invoke('ai-review',{body:{prompt}});if(error||!data?.text)throw{code:'upstream_error',message:String(error?.message||'no answer')};opts.onText?.({text:data.text,delta:data.text});return{text:data.text,truncated:false}};
+  const team=u.role==='admin'||u.role==='team';
+  if(!team&&!(u.role==='client'&&u.customer_id)){showLogin('Your account has no view assigned yet.');return}
+  document.getElementById('app').innerHTML=document.getElementById(team?'tpl-internal':'tpl-client').innerHTML;
+  document.title=team?'GridPeak BMS':'GridPeak';
+  if(team)window.bootInternal();else window.bootClient({customerId:u.customer_id,demo:DEMO});
+  document.addEventListener('click',async e=>{if(e.target.closest('[data-signout]')){try{sessionStorage.removeItem('gp_demo_user')}catch(x){}if(SB)await SB.auth.signOut();location.hash='';location.reload()}})}
+(async()=>{
+  if(!DEMO){if(!window.supabase){showLogin('Couldn’t load the sign-in service. Check the connection and reload.');return}SB=window.supabase.createClient(GP_CONFIG.supabaseUrl,GP_CONFIG.supabaseAnonKey);
+    const{data:{session}}=await SB.auth.getSession();if(session){try{await loadProfile()}catch(e){showLogin(e.message)}}else showLogin();return}
+  let em=null;try{em=sessionStorage.getItem('gp_demo_user')}catch(e){}if(em&&DEMO_USERS[em])boot({email:em,...DEMO_USERS[em]});else showLogin()})();
+
+window.bootInternal=function(){
+const $=s=>document.querySelector(s);
+const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const slug=s=>String(s).toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'').slice(0,40)||('x'+Date.now());
+const pad=n=>String(n).padStart(2,'0');
+const today=()=>{const d=new Date();return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate())};
+const hm=d=>pad(d.getHours())+':'+pad(d.getMinutes());
+const f1=n=>(Math.round(n*10)/10).toFixed(1);
+const fdur=h=>{if(!isFinite(h))return'No drain';const m=Math.round(h*60);return m>=60?Math.floor(m/60)+'h '+pad(m%60)+'m':m+' min'};
+
+/* fleet hardware: fixed */
+const KWH=16.07, USABLE=15.27;
+const DEFAULT_SYSTEMS=[
+ {id:'brain-1',name:'GPS Brain 1',hearts:[1,2,3,4],owner:'GridPeak',model:'Deye SUN-20K-SG05LP3'},
+ {id:'brain-2',name:'GPS Brain 2',hearts:[5,6,7,8],owner:'GridPeak',model:'Deye SUN-20K-SG05LP3'}];
+let SYSTEMS=DEFAULT_SYSTEMS.map(x=>({...x}));
+const capOf=id=>(SYSTEMS.find(x=>x.id===id)?.hearts?.length||4)*USABLE;
+const isRented=s=>s&&s.owner&&s.owner!=='GridPeak';
+const CATS=['Sound','LED','Lights','SFX','Others'];
+const CATALOG={
+ Sound:[['Line array top',1000],['Subwoofer',1500],['Powered speaker',800],['Monitor wedge',400],['Amplifier rack',2500],['Mixing console',300],['DJ setup',500],['Wireless mic rack',150]],
+ LED:[['LED wall panel (per sq m)',300],['LED processor',150],['LED TV / screen',250],['LED pillar',200]],
+ Lights:[['Moving head',350],['LED PAR',100],['Wash light',250],['Follow spot',600],['Uplighter',60],['Decor lights (per string)',50],['Lighting console',200]],
+ SFX:[['Fog / haze machine',1200],['Low fog machine',1500],['Cold pyro / sparkular',700],['Confetti blower',500],['CO2 jet',100],['Bubble machine',150]],
+ Others:[['Coffee station',2000],['AV / laptop desk',200],['Fan',100],['Custom item',500]]};
+const DUTY={Sound:.45,LED:.55,Lights:.7,SFX:.35,Others:.8};
+const LEGACY={'Light':'Lights','LED Wall':'LED','Custom':'Others'};const LEG_W={Lights:4500,LED:6000,Sound:3000,SFX:2500,Others:2000};
+const catOf=e=>LEGACY[e]||e;
+function itemsOf(d){if(!d)return[];if(d.items?.length)return d.items;return (d.equipment||[]).map(e=>({cat:catOf(e),type:catOf(e)==='Others'&&d.custom?d.custom:catOf(e)+' (general)',qty:1,w:LEG_W[catOf(e)]||2000,ph:'Auto'}))}
+let LEARN={events:0,cats:{},types:{},peakRatio:1.35};
+function learn(){const out={events:0,cats:{},types:{},peakRatio:1.35};const pr=[];const acc={};
+ for(const d of deployments){const m=d.measured;if(!m||!(m.avgKw>0)||(m.hrs||0)<.25)continue;const it=itemsOf(d);if(!it.length)continue;out.events++;
+  const exp=it.reduce((a,x)=>a+x.qty*x.w/1000*(DUTY[x.cat]??.6),0);if(!exp)continue;const ratio=m.avgKw/exp;if(m.peakKw>0)pr.push(m.peakKw/m.avgKw);
+  const byCat={};it.forEach(x=>{byCat[x.cat]=(byCat[x.cat]||0)+x.qty*x.w/1000*(DUTY[x.cat]??.6)});
+  for(const [c,v] of Object.entries(byCat)){const a=acc[c]||(acc[c]={w:0,sum:0,n:0});a.w+=v;a.sum+=v*ratio;a.n++}
+  it.forEach(x=>{const k=x.cat+'|'+x.type;const t=out.types[k]||(out.types[k]={cat:x.cat,type:x.type,events:0,qty:0,w:x.w});t.events++;t.qty+=x.qty})}
+ for(const c of CATS){const a=acc[c];const adj=a?a.sum/a.w:1;out.cats[c]={n:a?.n||0,factor:Math.max(.05,Math.min(1.2,(DUTY[c]??.6)*adj)),base:DUTY[c]??.6}}
+ if(pr.length)out.peakRatio=Math.max(1.05,Math.min(2.5,pr.reduce((a,b)=>a+b,0)/pr.length));LEARN=out}
+const factor=c=>LEARN.cats[c]?.factor??DUTY[c]??.6;
+const itemKw=x=>x.qty*x.w/1000*factor(x.cat);
+function allocPhases(items){const p=[0,0,0];const idx={R:0,Y:1,B:2};const units=[];
+ for(const x of items){const u=x.w/1000*factor(x.cat);if(x.ph&&x.ph!=='Auto')p[idx[x.ph]]+=u*x.qty;else for(let i=0;i<Math.min(x.qty,400);i++)units.push(u)}
+ units.sort((a,b)=>b-a).forEach(u=>{const i=p.indexOf(Math.min(...p));p[i]+=u});return p}
+function powerShort(d){const it=itemsOf(d);if(!it.length)return'';const by={};it.forEach(x=>by[x.cat]=(by[x.cat]||0)+x.qty);return CATS.filter(c=>by[c]).map(c=>c+' '+by[c]).join(' · ')}
+function powerLong(items){const by={};items.forEach(x=>(by[x.cat]=by[x.cat]||[]).push(x));return CATS.filter(c=>by[c]).map(c=>`<div class="pl"><b>${c}</b> ${by[c].map(x=>`${x.qty} × ${esc(x.type)}${x.ph&&x.ph!=='Auto'?' ('+x.ph+')':''}`).join(', ')}</div>`).join('')}
+const GRID_PRESET={Indoor:5,Outdoor:10};const chgA=kw=>Math.round(kw*1000/52.5/5)*5;
+const PHASE_MAX=7.0, INV_MAX=20, BATT_MAX=18, CHG_MAX=9;
+
+let customers=[], deployments=[], db=null, dbReady=false, dbNote='', whoAmI='Team member';
+const CTRL_DEFAULT={peakOn:true,peakW:5000,chgOn:true,chgA:95,maxChg:190,maxDis:350,lowSoc:15};
+const PRESETS=[
+ {id:'indoor',name:'Indoor event',sub:'5 kW from venue',v:{peakOn:true,peakW:5000,chgOn:true,chgA:95}},
+ {id:'outdoor',name:'Outdoor event',sub:'10 kW from venue',v:{peakOn:true,peakW:10000,chgOn:true,chgA:190,maxChg:Math.max(190,0)}},
+ {id:'battery',name:'Battery only',sub:'No venue charging',v:{peakOn:true,peakW:0,chgOn:false,chgA:0}},
+ {id:'fast',name:'Fast recharge',sub:'Standby, full speed',v:{peakOn:false,peakW:20000,chgOn:true,chgA:300,maxChg:300}}];
+const CTRL_FIELDS=[['peakOn','Grid Peak Shaving','onoff'],['peakW','Grid limit','W'],['chgOn','Grid Charge','onoff'],['chgA','Grid charge current','A'],['maxChg','Max charge current','A'],['maxDis','Max discharge current','A'],['lowSoc','Stop discharging at','%']];
+let controls={}, commands=[];
+const ctrl=id=>({...CTRL_DEFAULT,...(controls[id]?.applied||{})});
+const fmtV=(k,v)=>{const f=CTRL_FIELDS.find(x=>x[0]===k);return f[2]==='onoff'?(v?'On':'Off'):f[2]==='W'?Number(v).toLocaleString('en-IN')+' W':v+' '+f[2]};
+const DEFAULT_CUSTOMERS=[{id:'ihcl',name:'IHCL',full:'Indian Hotels Company Limited',properties:[{id:'taj-lands-end',name:'Taj Lands End',city:'Mumbai',systems:['brain-1','brain-2'],venues:{indoor:['Main Ballroom','Ocean View','Salcette 1','Salcette 2','Salcette 3','Konkan','Malabar'],outdoor:['Seaside Lawns','Poolside Upper Lawn','Poolside Lower Lawn']}}]}];
+
+/* deployments */
+function dTimes(d){const s=new Date(d.date+'T'+(d.start||'00:00'));let e=new Date(d.date+'T'+(d.end||'23:59'));if(e<=s)e=new Date(e.getTime()+864e5);return[s,e]}
+function dStatus(d,now=new Date()){if(d.endedAt)return'done';const[s,e]=dTimes(d);if(now<s)return'upcoming';if(now<e)return'live';return'done'}
+const liveFor=id=>deployments.find(d=>d.systemId===id&&dStatus(d)==='live');
+const propOf=sysId=>{for(const c of customers)for(const p of c.properties||[])if((p.systems||[]).includes(sysId))return{c,p};return{}};
+
+/* simulation */
+const S={};
+function rnd(a,b){return a+Math.random()*(b-a)}
+function loadOf(d,t){if(!d)return .12;const it=itemsOf(d);const k=it.reduce((a,x)=>a+itemKw(x),0);const snd=it.filter(x=>x.cat==='Sound').reduce((a,x)=>a+itemKw(x),0);const wob=1+.08*Math.sin(t/37e3)+rnd(-.06,.06);const beat=snd*.5*Math.max(0,Math.sin(t/4e3));return Math.min(INV_MAX,Math.max(.3,k*wob+beat))}
+function split(load,gcap,soc,c={}){const g2l=Math.min(load,gcap);let b=load-g2l;b=Math.min(b,BATT_MAX,(c.maxDis??350)*51.2/1000);if(soc<=(c.lowSoc??0))b=0;const unmet=load-g2l-b;let g2b=0;if(soc<99.5&&c.chgOn!==false)g2b=Math.max(0,Math.min(gcap-g2l,CHG_MAX,(c.chgA??180)*52.5/1000,(c.maxChg??350)*52.5/1000));return{g2l,g2b,b,unmet}}
+function phases(d,load){const p=allocPhases(itemsOf(d));const tot=p[0]+p[1]+p[2];if(!tot)return[load/3,load/3,load/3];return p.map(x=>x/tot*load)}
+function step(st,d,t,dt){const c=ctrl(st.id);const load=loadOf(d,t),gcap=c.peakOn?c.peakW/1000:(d?20:20),sp=split(load,gcap,st.soc,c);const net=sp.b-sp.g2b;st.soc=Math.max(0,Math.min(100,st.soc-net*dt/3600/capOf(st.id)*100));st.energy+=sp.b*dt/3600;st.loadE=(st.loadE||0)+load*dt/3600;st.peak=Math.max(st.peak||0,load);st.gridE+=sp.g2l*dt/3600;st.last={load,gcap,...sp,net,ph:phases(d,load),t};return st.last}
+function initSys(sys){const d=liveFor(sys.id);const st={id:sys.id,soc:100,energy:0,gridE:0,hist:[],dep:d?.id||null,hearts:sys.hearts.map((n,i)=>({n,off:rnd(-1.2,1.2),tc:rnd(26,28),soh:rnd(99.3,100),cyc:Math.round(rnd(14,22)+i)}))};
+ const now=Date.now();
+ if(d){const[s]=dTimes(d);let t=s.getTime();while(t<now){const l=step(st,d,t,60);if(now-t<3600e3)st.hist.push({t,load:l.load,soc:st.soc,b:l.b,g:l.g2l});t+=60e3}}
+ else{for(let t=now-3600e3;t<now;t+=60e3){const l=step(st,null,t,60);st.hist.push({t,load:l.load,soc:st.soc,b:l.b,g:l.g2l})}st.energy=0;st.gridE=0}
+ S[sys.id]=st}
+function tick(){const now=Date.now();for(const sys of SYSTEMS){const d=liveFor(sys.id);let st=S[sys.id];if(!st||st.dep!==(d?.id||null)){const keep=st?.soc;initSys(sys);if(!d&&keep!=null)S[sys.id].soc=keep;st=S[sys.id]}
+ const l=step(st,d,now,2);const h=st.hist;if(!h.length||now-h[h.length-1].t>=20e3){h.push({t:now,load:l.load,soc:st.soc,b:l.b,g:l.g2l});while(h.length&&now-h[0].t>3600e3)h.shift()}
+ st.hearts.forEach(x=>{const cur=l.net*1000/51.2/4;x.cur=cur;x.soc=Math.max(0,Math.min(100,st.soc+x.off));x.v=48.6+x.soc*.034+cur*.004;x.temp=x.tc+Math.abs(cur)*.05+rnd(-.1,.1);const cell=3150+x.soc*2.1;x.cmax=Math.round(cell+rnd(6,12));x.cmin=Math.round(cell-rnd(4,10)-Math.abs(cur)*.05)})}}
+
+function runtime(sys){const st=S[sys.id],l=st.last;const cap=capOf(sys.id),full=cap/USABLE*KWH;const kwh=st.soc/100*cap;const h=l.net>.2?kwh/l.net:Infinity;return{kwh,h,rate:l.net/full*100,c:l.net/full}}
+function alerts(){const out=[];for(const sys of SYSTEMS){const st=S[sys.id];if(!st?.last)continue;const l=st.last,d=liveFor(sys.id),r=runtime(sys);
+ if(st.soc<15)out.push({lvl:'bad',sys,t:'Battery critically low',m:`${f1(st.soc)}% left. Plug into venue power or swap loads now.`});
+ else if(st.soc<25)out.push({lvl:'warn',sys,t:'Battery getting low',m:`${f1(st.soc)}% left, about ${fdur(r.h)} at this load.`});
+ if(d&&isFinite(r.h)){const[,e]=dTimes(d);const need=(e-Date.now())/36e5;if(r.h<need)out.push({lvl:'bad',sys,t:'Won’t last until the event ends',m:`Runs out around ${hm(new Date(Date.now()+r.h*36e5))}, event ends ${hm(e)}. Add venue power or cut load.`})}
+ l.ph.forEach((p,i)=>{if(p>PHASE_MAX*.92)out.push({lvl:p>PHASE_MAX?'bad':'warn',sys,t:`Phase ${'RYB'[i]} near its limit`,m:`${f1(p)} kW of ${PHASE_MAX} kW. Move a load to another phase.`})});
+ if(l.unmet>.05)out.push({lvl:'bad',sys,t:'Load is more than the system can give',m:`${f1(l.unmet)} kW short. Reduce equipment on this system.`});
+ st.hearts.forEach(x=>{if(x.temp>42)out.push({lvl:'warn',sys,t:`GPS Heart ${x.n} running warm`,m:`${f1(x.temp)} °C. Check airflow around the trolley.`});if(x.cmax-x.cmin>45)out.push({lvl:'warn',sys,t:`GPS Heart ${x.n} cells out of balance`,m:`${x.cmax-x.cmin} mV spread between cells.`})})}
+ return out}
+
+/* small drawings */
+function ring(soc,size=108){const r=44,c=2*Math.PI*r,col=soc<15?'var(--red)':soc<25?'var(--amber)':'var(--cyan)';return`<svg class="ring" viewBox="0 0 108 108" role="img" aria-label="Battery ${Math.round(soc)} percent"><circle cx="54" cy="54" r="${r}" fill="none" stroke="#EEF2EF" stroke-width="10"/><circle cx="54" cy="54" r="${r}" fill="none" stroke="${col}" stroke-width="10" stroke-linecap="round" stroke-dasharray="${c*soc/100} ${c}" transform="rotate(-90 54 54)"/><text x="54" y="54" text-anchor="middle" font-size="22" fill="#06121C">${Math.round(soc)}%</text><text x="54" y="72" text-anchor="middle" font-size="10" fill="#5B6B76" font-family="Inter">battery</text></svg>`}
+function mix(l){const tot=Math.max(l.load,.01);const g=l.g2l/tot*100,b=Math.max(0,l.b)/tot*100;return`<div class="mix" aria-hidden="true"><i style="width:${g}%;background:var(--violet)"></i><i style="width:${b}%;background:var(--cyan)"></i></div><div class="legend"><span><i style="background:var(--violet)"></i>Venue power ${f1(l.g2l)} kW</span><span><i style="background:var(--cyan)"></i>Battery ${f1(Math.max(0,l.b))} kW</span></div>`}
+function flow(l){const line=(x1,y1,x2,y2,on,col)=>`<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${on?col:'#D7DEDA'}" stroke-width="${on?5:3}" stroke-linecap="round" class="${on?'run':''}"/>`;
+ const node=(x,y,w,t,v,col)=>`<rect x="${x}" y="${y}" width="${w}" height="62" rx="16" fill="#fff" stroke="${col}" stroke-width="2"/><text x="${x+w/2}" y="${y+24}" text-anchor="middle">${t}</text><text x="${x+w/2}" y="${y+46}" text-anchor="middle" class="lbl">${v}</text>`;
+ const gIn=l.g2l+l.g2b, chg=l.g2b>.05&&l.b<.05;
+ return`<svg class="flow" viewBox="0 0 640 250" role="img" aria-label="Live power flow"><g>${line(150,62,250,112,gIn>.05,'#8B5CF6')}${line(150,188,250,138,l.b>.05||chg,'#16B8D6')}${line(400,125,480,125,l.load>.05,'#1EDB8E')}</g>
+ ${node(10,30,140,'Venue power',f1(gIn)+' kW','#8B5CF6')}${node(10,158,140,chg?'Battery charging':'Battery out',f1(chg?l.g2b:Math.max(0,l.b))+' kW','#16B8D6')}
+ <rect x="250" y="88" width="150" height="74" rx="18" fill="#06121C"/><text x="325" y="118" text-anchor="middle" style="fill:#fff">Inverter</text><text x="325" y="142" text-anchor="middle" class="lbl" style="fill:#1EDB8E">20 kW max</text>
+ ${node(480,94,150,'Event load',f1(l.load)+' kW','#1EDB8E')}</svg>`}
+function drawCharts(){document.querySelectorAll('.chart[data-sys]').forEach(el=>{const st=S[el.dataset.sys];if(!st)return;const svg=el.querySelector('svg');const W=el.clientWidth,H=el.clientHeight,P={l:36,r:40,t:12,b:24};const h=st.hist;if(h.length<2){svg.innerHTML='';return}
+ const t0=h[0].t,t1=h[h.length-1].t,maxL=Math.max(5,...h.map(p=>p.load))*1.15;const x=t=>P.l+(t-t0)/(t1-t0||1)*(W-P.l-P.r),yL=v=>H-P.b-v/maxL*(H-P.t-P.b),yS=v=>H-P.b-v/100*(H-P.t-P.b);
+ const area=`M${x(t0)},${yL(0)} `+h.map(p=>`L${x(p.t)},${yL(p.load)}`).join(' ')+` L${x(t1)},${yL(0)}Z`;const soc=h.map((p,i)=>`${i?'L':'M'}${x(p.t)},${yS(p.soc)}`).join(' ');
+ let g='';for(let i=0;i<=4;i++){const v=maxL/4*i;g+=`<line x1="${P.l}" x2="${W-P.r}" y1="${yL(v)}" y2="${yL(v)}" stroke="#EEF2EF"/><text x="${P.l-6}" y="${yL(v)+4}" text-anchor="end" font-size="11" fill="#5B6B76">${Math.round(v)}</text><text x="${W-P.r+6}" y="${yL(v)+4}" font-size="11" fill="#16B8D6">${25*i}%</text>`}
+ const lab=W>420?`<text x="${P.l}" y="${H-6}" font-size="11" fill="#5B6B76">${hm(new Date(t0))}</text><text x="${W-P.r}" y="${H-6}" text-anchor="end" font-size="11" fill="#5B6B76">now</text>`:'';
+ svg.innerHTML=g+`<path d="${area}" fill="rgba(30,219,142,.22)" stroke="#0FB873" stroke-width="2"/><path d="${soc}" fill="none" stroke="#16B8D6" stroke-width="2.5" stroke-dasharray="5 4"/>`+lab})}
+
+/* status helpers */
+function sysStatus(sys){const d=liveFor(sys.id),st=S[sys.id];if(d)return{cls:'live',txt:'Live at '+d.venue};const up=deployments.filter(x=>x.systemId===sys.id&&dStatus(x)==='upcoming').sort((a,b)=>dTimes(a)[0]-dTimes(b)[0])[0];if(up)return{cls:'up',txt:'Next: '+up.venue+' · '+fmtDay(up.date)+' '+up.start};return{cls:'idle',txt:st&&st.soc<99.5?'Standby, charging':'Standby, full'}}
+function fmtDay(s){const d=new Date(s+'T00:00');const t=new Date(today()+'T00:00');const diff=Math.round((d-t)/864e5);if(diff===0)return'Today';if(diff===1)return'Tomorrow';if(diff===-1)return'Yesterday';return d.toLocaleDateString('en-IN',{day:'numeric',month:'short'})}
+const chip=(cls,txt)=>`<span class="chip ${cls}"><span class="dot"></span>${esc(txt)}</span>`;
+
+/* views */
+function crumbs(list){$('#crumbs').innerHTML=list.map((c,i)=>i<list.length-1?`<a href="#${c[1]}">${esc(c[0])}</a><span class="sep">›</span>`:`<span style="color:var(--ink);font-weight:500">${esc(c[0])}</span>`).join('')}
+function vCustomers(){crumbs([['Customers']]);const live=SYSTEMS.filter(s=>liveFor(s.id)).length;
+ return`<div class="head"><div><h1>Customers</h1><p>${SYSTEMS.length} systems in the fleet · ${live} live right now · ${deployments.filter(d=>dStatus(d)==='upcoming').length} deployments coming up</p></div><button class="btn l" data-act="addCust">+ Add customer</button></div>
+ ${customers.length?`<div class="grid">${customers.map(c=>{const props=c.properties||[];const sys=props.flatMap(p=>p.systems||[]);const lv=sys.filter(id=>liveFor(id)).length;
+ return`<a class="card" href="#c-${esc(c.id)}"><div class="row" style="justify-content:space-between"><h2>${esc(c.name)}</h2>${lv?chip('live',lv+' live'):chip('idle','All on standby')}</div><p class="muted small" style="margin:4px 0 0">${esc(c.full||'')}</p><div class="kv"><div><b>${props.length}</b><span>${props.length===1?'property':'properties'}</span></div><div><b>${sys.length}</b><span>systems</span></div><div><b>${deployments.filter(d=>sys.includes(d.systemId)).length}</b><span>deployments logged</span></div></div></a>`}).join('')}</div>`:`<div class="empty">No customers yet. Add your first one to start logging deployments.</div>`}${dbNote}`}
+function vCustomer(c){crumbs([['Customers','customers'],[c.name]]);const props=c.properties||[];
+ return`<div class="head"><div><h1>${esc(c.name)}</h1><p>${esc(c.full||'')}${c.full?' · ':''}${props.length} ${props.length===1?'property':'properties'}</p></div><button class="btn l" data-act="addProp" data-c="${esc(c.id)}">+ Add property</button></div>
+ ${props.length?`<div class="grid">${props.map(p=>{const ss=(p.systems||[]).map(id=>SYSTEMS.find(s=>s.id===id)).filter(Boolean);
+ return`<a class="card" href="#p-${esc(p.id)}"><h2>${esc(p.name)}</h2><p class="muted small" style="margin:4px 0 12px">${esc(p.city||'')} · ${ss.length} systems · ${(p.venues?.indoor||[]).length+(p.venues?.outdoor||[]).length} venues</p><div class="deploy">${ss.map(s=>{const k=sysStatus(s);return`<div class="row" style="justify-content:space-between"><b>${esc(s.name)}</b>${chip(k.cls,k.txt)}</div>`}).join('')||'<span class="muted small">No systems assigned yet</span>'}</div></a>`}).join('')}</div>`:`<div class="empty">No properties yet for ${esc(c.name)}.</div>`}`}
+function sysCard(s){const st=S[s.id],l=st.last,d=liveFor(s.id),r=runtime(s),k=sysStatus(s);
+ return`<a class="card" href="#s-${s.id}"><div class="row" style="justify-content:space-between;margin-bottom:12px"><h2>${esc(s.name)}</h2>${chip(k.cls,k.txt)}</div>
+ <div class="sys">${ring(st.soc)}<div><div class="muted small">${d?esc(d.event||'Event'):'No event running'}</div>${d?`<div class="pw">Powering ${esc(powerShort(d))}</div>`:''}
+ <div class="kv"><div><b>${f1(l.load)} kW</b><span>event load</span></div><div><b>${d?fdur(r.h):'Standby'}</b><span>time left</span></div><div><b>${r.rate>0?f1(r.rate)+'%/h':'0%/h'}</b><span>discharge</span></div></div></div></div>${mix(l)}
+ <p class="small muted" style="margin:10px 0 0">GPS Heart ${s.hearts[0]} to ${s.hearts[s.hearts.length-1]} · ${f1(st.soc/100*capOf(s.id))} of ${f1(capOf(s.id))} kWh usable${isRented(s)?' · rented from '+esc(s.owner):''}</p></a>`}
+function vProperty(c,p){crumbs([['Customers','customers'],[c.name,'c-'+c.id],[p.name]]);const ss=(p.systems||[]).map(id=>SYSTEMS.find(s=>s.id===id)).filter(Boolean);
+ const deps=deployments.filter(d=>d.propertyId===p.id&&dStatus(d)!=='done').sort((a,b)=>dTimes(a)[0]-dTimes(b)[0]);
+ const used=new Set(deployments.filter(d=>d.propertyId===p.id&&dStatus(d)==='live').map(d=>d.venue));
+ const vl=(arr)=>arr.map(v=>`<span class="chip ${used.has(v)?'live':''}">${used.has(v)?'<span class="dot"></span>':''}${esc(v)}</span>`).join('');
+ return`<div class="head"><div><h1>${esc(p.name)}</h1><p>${esc(c.name)} · ${esc(p.city||'')} · ${ss.length} GridPeak systems on site</p></div><div class="row"><button class="btn l" data-act="addSys" data-p="${esc(p.id)}">+ Add Brain</button><button class="btn g" data-act="log" data-p="${esc(p.id)}" ${ss.length?'':'disabled'}>+ Log deployment here</button></div></div>
+ ${ss.length?`<div class="two">${ss.map(sysCard).join('')}</div>`:`<div class="empty">No Brains at ${esc(p.name)} yet. <button class="lnk" data-act="addSys" data-p="${esc(p.id)}">Add the first one</button></div>`}
+ <div class="sec"><h2>Coming up and live here</h2>${deps.length?depTable(deps,false):`<div class="empty">Nothing booked at ${esc(p.name)} yet.</div>`}</div>
+ <div class="sec"><div class="row" style="justify-content:space-between;margin-bottom:12px"><h2 style="margin:0">Venues</h2><button class="btn l" data-act="venues" data-p="${esc(p.id)}">Manage venues</button></div><div class="venues"><div class="card"><h3>Indoor</h3><div class="vlist">${vl(p.venues?.indoor||[])}</div></div><div class="card"><h3>Outdoor</h3><div class="vlist">${vl(p.venues?.outdoor||[])}</div></div></div></div>`}
+function vSystem(s){const {c,p}=propOf(s.id);crumbs([['Customers','customers'],...(c?[[c.name,'c-'+c.id],[p.name,'p-'+p.id]]:[]),[s.name]]);
+ const st=S[s.id],l=st.last,d=liveFor(s.id),r=runtime(s),k=sysStatus(s);const mine=deployments.filter(x=>x.systemId===s.id).sort((a,b)=>dTimes(b)[0]-dTimes(a)[0]);
+ const [ds,de]=d?dTimes(d):[];
+ return`<div class="head"><div><h1>${esc(s.name)}</h1><p>${p?esc(p.name)+' · ':''}${esc(s.model||'Deye SUN-20K')} + ${s.hearts.length} × Dyness PowerBrick Plus (GPS Heart ${s.hearts.join(', ')})${isRented(s)?' · <b>Rented from '+esc(s.owner)+'</b>':''}</p><div class="small muted">${sysMeta(s)}</div>${d?`<div class="pw">Powering ${esc(powerShort(d))}</div>`:''}</div><div class="row">${chip(k.cls,k.txt)}<button class="btn l" data-act="editSys" data-s="${s.id}">Edit Brain</button>${d?`<button class="btn r" data-act="end" data-id="${esc(d.id)}">End deployment</button>`:`<button class="btn g" data-act="log" data-s="${s.id}">+ Log deployment</button>`}</div></div>
+ ${d?`<div class="card" style="margin-bottom:16px;background:#F3FCF7;border-color:#BFEFD6"><div class="row" style="justify-content:space-between"><div><h3>${esc(d.event||'Event')}</h3><div class="muted small">${esc(d.venue)} (${esc(d.venueType)}) · ${hm(ds)} to ${hm(de)}${d.crew?' · Crew lead '+esc(d.crew):''}${d.client?' · '+esc(d.client):''}</div></div><div class="small" style="text-align:right"><b>Inverter settings</b><div class="muted">Grid Peak Shaving ${Math.round((+d.grid||0)*1000)} W</div><div class="muted">Grid Charge ${chgA(+d.grid||0)} A</div></div></div><div class="plist">${powerLong(itemsOf(d))}</div>${d.notes?`<p class="small" style="margin:10px 0 0">${esc(d.notes)}</p>`:''}</div>`:''}
+ ${ctrlCard(s)}
+ <div class="two"><div class="card"><h3>Live power</h3><p class="small muted" style="margin:2px 0 8px">Updates every few seconds</p>${flow(l)}${mix(l)}</div>
+ <div class="card"><h3>At a glance</h3><div class="sys" style="margin-top:8px">${ring(st.soc)}<div class="kv" style="margin:0"><div><b>${f1(l.load)} kW</b><span>event load</span></div><div><b>${d?fdur(r.h):'Standby'}</b><span>time left at this load</span></div><div><b>${r.rate>0?f1(r.rate)+'%/h':'0%/h'}</b><span>discharge rate</span></div><div><b>${Math.abs(r.c).toFixed(2)}C</b><span>C-rate</span></div><div><b>${f1(r.kwh)} kWh</b><span>usable left</span></div><div><b>${f1(st.energy)} kWh</b><span>battery energy delivered</span></div></div></div>
+ <h3 style="margin-top:18px">Phases</h3>${l.ph.map((v,i)=>{const pct=Math.min(100,v/PHASE_MAX*100);return`<div class="ph"><b>${'RYB'[i]}</b><div class="bar"><i style="width:${pct}%;background:${pct>92?'var(--red)':pct>80?'var(--amber)':'var(--green)'}"></i></div><span>${f1(v)} / ${PHASE_MAX} kW</span></div>`}).join('')}</div></div>
+ <div class="card sec"><div class="row" style="justify-content:space-between"><h3>Last hour</h3><div class="legend" style="margin:0"><span><i style="background:#0FB873"></i>Load kW</span><span><i style="background:#16B8D6"></i>Battery %</span></div></div><div class="chart" data-sys="${s.id}"><svg role="img" aria-label="Load and battery over the last hour"></svg></div></div>
+ <div class="sec"><h2>GPS Hearts</h2><div class="hearts">${st.hearts.map(x=>{const spread=x.cmax-x.cmin;const ok=x.temp<=42&&spread<=45;return`<div class="heart"><div class="row" style="justify-content:space-between"><b>GPS Heart ${x.n}</b>${ok?chip('live','Healthy'):chip('warn','Check')}</div><div class="soc"><i style="width:${x.soc}%"></i></div><dl><dt>Charge</dt><dd>${f1(x.soc)}%</dd><dt>Voltage</dt><dd>${f1(x.v)} V</dd><dt>Current</dt><dd>${f1(x.cur)} A ${x.cur>.5?'out':x.cur<-.5?'in':''}</dd><dt>Temperature</dt><dd>${f1(x.temp)} °C</dd><dt>Cell high / low</dt><dd>${x.cmax} / ${x.cmin} mV</dd><dt>Cell spread</dt><dd>${spread} mV</dd><dt>Health</dt><dd>${f1(x.soh)}%</dd><dt>Cycles</dt><dd>${x.cyc}</dd></dl></div>`}).join('')}</div></div>
+ <div class="sec"><h2>Deployment log</h2>${mine.length?depTable(mine,true):`<div class="empty">No deployments logged for ${esc(s.name)} yet.</div>`}</div>`}
+function ctrlCard(s){if(isRented(s))return`<div class="card" style="margin-bottom:16px" id="inverter-controls"><h3>Inverter settings</h3><p class="small muted" style="margin:4px 0 0">${esc(s.name)} is rented from ${esc(s.owner)}, so its settings are view only here. Changes go through ${esc(s.owner)}.</p></div>`;const c=ctrl(s.id),p=controls[s.id]?.pending,log=commands.filter(x=>x.systemId===s.id).sort((a,b)=>b.at.localeCompare(a.at)).slice(0,4);
+ return`<div class="card" style="margin-bottom:16px" id="inverter-controls"><div class="row" style="justify-content:space-between"><div><h3>Inverter settings</h3><div class="small muted">What ${esc(s.name)} is set to right now</div></div><button class="btn" data-act="ctrl" data-s="${s.id}">Change settings</button></div>
+ ${p?`<div class="note-pend">Sending to ${esc(s.name)}… waiting for the inverter to confirm ${Object.keys(p.changes).map(k=>esc(CTRL_FIELDS.find(f=>f[0]===k)[1])).join(', ')}.</div>`:''}
+ <div class="kv">${CTRL_FIELDS.map(([k,l])=>`<div><b>${fmtV(k,c[k])}</b><span>${l}</span></div>`).join('')}</div>
+ ${log.length?`<div class="small muted" style="margin-top:14px;border-top:1px solid var(--line);padding-top:10px">${log.map(x=>`<div>${esc(new Date(x.at).toLocaleString('en-IN',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}))} · ${esc(x.by||'')} · ${Object.entries(x.changes).map(([k,v])=>esc(CTRL_FIELDS.find(f=>f[0]===k)?.[1]||k)+' '+fmtV(k,v)).join(', ')} · <b style="color:${x.status==='confirmed'?'#0A6B43':x.status==='failed'?'#A12C2F':'#7A4C00'}">${x.status==='confirmed'?'Confirmed':x.status==='failed'?'Failed':'Sending'}</b></div>`).join('')}</div>`:''}</div>`}
+function ctrlForm(sysId){const s=SYSTEMS.find(x=>x.id===sysId),c=ctrl(sysId),d=liveFor(sysId);
+ const sug=d?PRESETS.find(p=>p.id===(d.venueType==='Outdoor'?'outdoor':'indoor')):null;
+ open(`<h2 id="dlgT">${esc(s.name)} settings</h2><p class="muted small" style="margin:0">${d?`Live at ${esc(d.venue)} (${esc(d.venueType)}). Suggested: ${esc(sug.name)}.`:'On standby.'} Changes go to the inverter through Deye Cloud and take about a minute.</p>
+ <div class="presets">${PRESETS.map(p=>`<button type="button" class="preset ${sug&&sug.id===p.id?'sug':''}" data-act="preset" data-p="${p.id}"><b>${p.name}</b><span>${p.sub}</span></button>`).join('')}</div>
+ <form id="ctrlF" class="f" novalidate>
+ <label class="tog"><input type="checkbox" name="peakOn" ${c.peakOn?'checked':''}> Grid Peak Shaving</label>
+ <label>Grid limit (W)<input type="number" name="peakW" min="0" max="20000" step="500" value="${c.peakW}"></label>
+ <label class="tog"><input type="checkbox" name="chgOn" ${c.chgOn?'checked':''}> Grid Charge</label>
+ <label>Grid charge current (A)<input type="number" name="chgA" min="0" max="350" step="5" value="${c.chgA}"></label>
+ <label>Max charge current (A)<input type="number" name="maxChg" min="0" max="350" step="5" value="${c.maxChg}"></label>
+ <label>Max discharge current (A)<input type="number" name="maxDis" min="0" max="350" step="5" value="${c.maxDis}"></label>
+ <label>Stop discharging at (%)<input type="number" name="lowSoc" min="5" max="50" step="1" value="${c.lowSoc}"></label>
+ <div class="small muted" id="ctrlKw" style="align-self:end"></div>
+ <div class="full" id="ctrlDiff"></div>
+ <div class="full err" id="fErr" role="alert"></div></form>
+ <div class="acts"><button class="btn l" data-act="close">Cancel</button><button class="btn g" data-act="ctrlSend" data-s="${sysId}" id="ctrlSendBtn">Review changes</button></div>`);
+ const F=$('#ctrlF');const upd=()=>{const v=readCtrl(F);$('#ctrlKw').textContent=`Charging at about ${f1(v.chgOn?v.chgA*52.5/1000:0)} kW${v.peakOn?`, venue draw capped at ${f1(v.peakW/1000)} kW`:''}.`;$('#ctrlDiff').innerHTML='';$('#ctrlSendBtn').textContent='Review changes';delete $('#ctrlSendBtn').dataset.ok;$('#fErr').textContent=''};
+ F.addEventListener('input',upd);F.addEventListener('change',upd);F.addEventListener('submit',e=>e.preventDefault());upd()}
+function readCtrl(F){const fd=new FormData(F),n=k=>Number(fd.get(k));return{peakOn:F.peakOn.checked,peakW:n('peakW'),chgOn:F.chgOn.checked,chgA:n('chgA'),maxChg:n('maxChg'),maxDis:n('maxDis'),lowSoc:n('lowSoc')}}
+async function ctrlSend(sysId,btn){const F=$('#ctrlF'),v=readCtrl(F),c=ctrl(sysId),err=$('#fErr');
+ const bad=[['peakW',0,20000],['chgA',0,350],['maxChg',0,350],['maxDis',10,350],['lowSoc',5,50]].find(([k,a,b])=>!Number.isFinite(v[k])||v[k]<a||v[k]>b);
+ if(bad)return err.textContent=`${CTRL_FIELDS.find(f=>f[0]===bad[0])[1]} must be between ${bad[1]} and ${bad[2]}.`;
+ if(v.chgOn&&v.chgA>v.maxChg)return err.textContent='Grid charge current can’t be higher than max charge current.';
+ const changes={};for(const [k] of CTRL_FIELDS)if(v[k]!==c[k])changes[k]=v[k];
+ if(!Object.keys(changes).length)return err.textContent='Nothing has changed yet.';
+ if(!btn.dataset.ok){$('#ctrlDiff').innerHTML=`<div class="diff"><b>About to send to ${esc(SYSTEMS.find(x=>x.id===sysId).name)}:</b>${Object.entries(changes).map(([k,val])=>`<div>${esc(CTRL_FIELDS.find(f=>f[0]===k)[1])}: <s>${fmtV(k,c[k])}</s> → <b>${fmtV(k,val)}</b></div>`).join('')}</div>`;btn.dataset.ok=1;btn.textContent='Confirm and send';return}
+ const id='c'+Date.now().toString(36);const cmd={systemId:sysId,changes,by:whoAmI,at:new Date().toISOString(),status:'sending'};
+ commands.push({id,...cmd});controls[sysId]={...(controls[sysId]||{}),applied:{...c},pending:{changes,cmd:id}};close();render();
+ if(db){try{await db.doc('commands/'+id).set(cmd);await db.doc('controls/'+sysId).set({applied:{...c},pending:{changes,cmd:id}})}catch(e){toast('Couldn’t send. Only editors can change inverter settings.');return}}
+ /* demo: inverter confirms. Live: the server sends it to Deye and writes back the result. */
+ setTimeout(async()=>{const applied={...c,...changes};controls[sysId]={applied,pending:null};const k=commands.find(x=>x.id===id);if(k)k.status='confirmed';render();
+  if(db){try{await db.doc('controls/'+sysId).set({applied,pending:null,updatedAt:new Date().toISOString()});await db.doc('commands/'+id).update({status:'confirmed',confirmedAt:new Date().toISOString()})}catch(e){}}},4000)}
+const EDIT={dep:{cats:[],items:[]},plan:{cats:[],items:[]}};let PLAN={hours:5,type:'Indoor',sys:['brain-1','brain-2'],result:null,ai:''};
+function renderEq(k){const el=$('#eq-'+k);if(!el)return;const E=EDIT[k];
+ el.innerHTML=`<details class="ms"><summary>${E.cats.length?E.cats.join(', '):'Choose: Sound, LED, Lights, SFX, Others'}</summary><div class="msl">${CATS.map(c=>`<label><input type="checkbox" class="eqcat" data-k="${k}" value="${c}" ${E.cats.includes(c)?'checked':''}> ${c}</label>`).join('')}</div></details>
+ ${CATS.filter(c=>E.cats.includes(c)).map(c=>`<div class="eqcatbox"><div class="row" style="justify-content:space-between"><b>${c}</b><button type="button" class="lnk" data-act="eqAdd" data-k="${k}" data-c="${c}">+ Add ${c==='Others'?'item':c==='LED'||c==='SFX'?c+' item':c.toLowerCase()+' item'}</button></div>
+ <div class="eqhead"><span>Type</span><span>Qty</span><span>Watts each</span><span>Phase</span><span></span></div>
+ ${E.items.map((x,i)=>x.cat!==c?'':`<div class="eqrow"><input class="ety" data-k="${k}" data-i="${i}" list="dl-${c}" value="${esc(x.type)}" placeholder="Pick or type" aria-label="${c} type"><input class="eqty" data-k="${k}" data-i="${i}" type="number" min="1" max="999" value="${x.qty}" aria-label="Quantity"><input class="ew" data-k="${k}" data-i="${i}" type="number" min="0" max="20000" step="10" value="${x.w}" aria-label="Watts each"><select class="eph" data-k="${k}" data-i="${i}" aria-label="Phase">${['Auto','R','Y','B'].map(p=>`<option ${x.ph===p?'selected':''}>${p}</option>`).join('')}</select><button type="button" class="x" data-act="eqDel" data-k="${k}" data-i="${i}" aria-label="Remove">×</button></div>`).join('')}</div>`).join('')}
+ ${CATS.map(c=>`<datalist id="dl-${c}">${CATALOG[c].map(([n])=>`<option value="${esc(n)}">`).join('')}</datalist>`).join('')}
+ <div class="est" id="est-${k}"></div>`;estimate(k)}
+function estimate(k){const el=$('#est-'+k);if(!el)return;const it=cleanItems(k);if(!it.length){el.innerHTML='<span class="muted">Add equipment to see the expected load.</span>';return}
+ const avg=it.reduce((a,x)=>a+itemKw(x),0),pk=avg*LEARN.peakRatio,ph=allocPhases(it);const warn=[];
+ ph.forEach((v,i)=>{if(v*LEARN.peakRatio>PHASE_MAX)warn.push(`Phase ${'RYB'[i]} may peak above ${PHASE_MAX} kW`)});if(pk>BATT_MAX)warn.push('Peaks may be more than one system can carry');
+ el.innerHTML=`Expected about <b>${f1(avg)} kW</b> average, peaks near <b>${f1(pk)} kW</b> · R ${f1(ph[0])} / Y ${f1(ph[1])} / B ${f1(ph[2])} kW${LEARN.events?` · based on ${LEARN.events} past events`:' · typical ratings until events are logged'}${warn.length?`<div class="wn">${warn.map(esc).join('. ')}. ${k==='dep'?'<button type="button" class="lnk" data-act="toPlan">Plan a split across systems</button>':''}</div>`:''}`}
+function cleanItems(k){return EDIT[k].items.filter(x=>EDIT[k].cats.includes(x.cat)&&String(x.type).trim()&&x.qty>0).map(x=>({cat:x.cat,type:String(x.type).trim().slice(0,60),qty:Math.min(999,Math.round(x.qty)),w:Math.max(0,Math.min(20000,Math.round(x.w||0))),ph:['R','Y','B'].includes(x.ph)?x.ph:'Auto'}))}
+function checkItems(k){const E=EDIT[k];if(!E.cats.length)return'Choose what this system is powering.';for(const c of E.cats){const rows=E.items.filter(x=>x.cat===c);if(!rows.length)return`Add at least one ${c} item, or untick ${c}.`;if(rows.some(x=>!String(x.type).trim()))return`Pick a type for each ${c} item.`;if(rows.some(x=>!(x.qty>=1)))return`Set a quantity for each ${c} item.`}return''}
+document.addEventListener('change',e=>{const t=e.target;if(t.classList.contains('eqcat')){const E=EDIT[t.dataset.k];if(t.checked){if(!E.cats.includes(t.value))E.cats.push(t.value);if(!E.items.some(x=>x.cat===t.value))E.items.push({cat:t.value,type:'',qty:1,w:0,ph:'Auto'})}else E.cats=E.cats.filter(c=>c!==t.value);E.cats.sort((a,b)=>CATS.indexOf(a)-CATS.indexOf(b));renderEq(t.dataset.k);const d=$('#eq-'+t.dataset.k+' details');if(d)d.open=true}
+ if(t.classList.contains('eph')){EDIT[t.dataset.k].items[+t.dataset.i].ph=t.value;estimate(t.dataset.k)}});
+document.addEventListener('input',e=>{const t=e.target,k=t.dataset.k;if(!k||!EDIT[k])return;const x=EDIT[k].items[+t.dataset.i];if(!x)return;
+ if(t.classList.contains('ety')){x.type=t.value;const m=CATALOG[x.cat].find(([n])=>n===t.value);if(m){x.w=m[1];const w=t.parentNode.querySelector('.ew');if(w)w.value=m[1]}}
+ if(t.classList.contains('eqty'))x.qty=Number(t.value);if(t.classList.contains('ew'))x.w=Number(t.value);estimate(k)});
+function planSplit(){const it=cleanItems('plan');const sys=PLAN.sys.filter(id=>SYSTEMS.some(s=>s.id===id));if(!it.length||!sys.length)return null;const grid=GRID_PRESET[PLAN.type];
+ const out=sys.map(id=>({id,items:[],ph:[0,0,0],avg:0}));const rows=[];
+ for(const x of it){const u=x.w/1000*factor(x.cat);const per=Math.max(1,Math.floor((PHASE_MAX*3*.8/LEARN.peakRatio)/Math.max(u,.001)));let q=x.qty;while(q>0){const n=Math.min(q,per);rows.push({...x,qty:n});q-=n}}
+ rows.sort((a,b)=>itemKw(b)-itemKw(a));
+ for(const r of rows){const s=out.reduce((a,b)=>a.avg<=b.avg?a:b);s.items.push(r);s.avg+=itemKw(r)}
+ for(const s of out){s.ph=allocPhases(s.items);s.peak=s.avg*LEARN.peakRatio;const draw=Math.max(0,s.avg-grid);s.battEnd=Math.max(0,100-draw*PLAN.hours/capOf(s.id)*100);s.warn=[];
+  s.ph.forEach((v,i)=>{if(v*LEARN.peakRatio>PHASE_MAX)s.warn.push(`Phase ${'RYB'[i]} may peak above ${PHASE_MAX} kW`)});if(s.peak>BATT_MAX+grid)s.warn.push('Peaks above what this system can carry');if(s.battEnd<20)s.warn.push(`Battery near ${Math.round(s.battEnd)}% by the end`);
+  const m={};s.items.forEach(x=>{const k=x.cat+'|'+x.type+'|'+x.ph+'|'+x.w;(m[k]=m[k]||{...x,qty:0}).qty+=x.qty});s.items=Object.values(m)}
+ return out}
+function vLearn(){crumbs([['Learnings']]);learn();const L=LEARN,types=Object.values(L.types).sort((a,b)=>b.events-a.events);
+ const r=PLAN.result;
+ return`<div class="head"><div><h1>Load learnings</h1><p>Every completed event teaches the system how much your equipment really draws. These estimates drive the expected loads when you log a deployment, and the split planner below.</p></div></div>
+ <div class="two"><div class="card"><h3>How much each type really draws</h3><p class="small muted" style="margin:2px 0 10px">${L.events?`From ${L.events} completed ${L.events===1?'event':'events'} with measured load.`:'No measured events yet: showing typical values. Ending a live deployment saves its measured load here.'}</p>
+ ${CATS.map(c=>{const x=L.cats[c];const pct=Math.round(x.factor*100);return`<div class="ph lrow"><b>${c}</b><div class="bar"><i style="width:${Math.min(100,pct)}%;background:var(--green)"></i></div><span>${pct}% of rating${x.n?` · ${x.n} event${x.n===1?"":"s"}`:''}</span></div>`}).join('')}
+ <p class="small muted" style="margin:10px 0 0">Peaks run about ${f1(L.peakRatio)} × the average load.</p></div>
+ <div class="card"><h3>Equipment you use most</h3>${types.length?`<table class="stack" style="margin-top:10px"><thead><tr><th>Item</th><th class="n">Events</th><th class="n">Avg qty</th><th class="n">Real draw each</th></tr></thead><tbody>${types.slice(0,10).map(t=>`<tr><td data-l="Item">${esc(t.type)}<div class="small muted">${t.cat}</div></td><td data-l="Events" class="n">${t.events}</td><td data-l="Avg qty" class="n">${f1(t.qty/t.events)}</td><td data-l="Real draw" class="n">${Math.round(t.w*factor(t.cat))} W</td></tr>`).join('')}</tbody></table>`:'<p class="small muted">Your most used items will show here once events are logged with equipment.</p>'}</div></div>
+ <div class="card sec" id="planner"><h2 style="font-size:20px">Plan a split</h2><p class="small muted" style="margin:4px 0 14px">List everything an event needs. The planner shares it across your systems and phases using what it has learned.</p>
+ <div class="f" style="margin-top:0;grid-template-columns:repeat(auto-fit,minmax(160px,1fr))"><label>Venue type<select id="pType"><option ${PLAN.type==='Indoor'?'selected':''}>Indoor</option><option ${PLAN.type==='Outdoor'?'selected':''}>Outdoor</option></select></label><label>Event length (hours)<input id="pHours" type="number" min="1" max="24" step="0.5" value="${PLAN.hours}"></label>
+ <div><div style="font-size:13px;font-weight:500;margin-bottom:6px">Systems</div><div class="picks">${SYSTEMS.map(s=>`<label><input type="checkbox" class="psys" value="${s.id}" ${PLAN.sys.includes(s.id)?'checked':''}>${esc(s.name)}</label>`).join('')}</div></div></div>
+ <div id="eq-plan" style="margin-top:14px"></div>
+ <div class="acts" style="justify-content:flex-start"><button class="btn g" data-act="doPlan">Suggest split</button><button class="btn l" data-act="askAI" id="aiBtn" hidden>Ask Claude to review</button></div>
+ <div class="err" id="pErr" role="alert"></div>
+ ${r?`<div class="two" style="margin-top:10px">${r.map(s=>{const sy=SYSTEMS.find(x=>x.id===s.id);return`<div class="card" style="background:#FBFDFB"><div class="row" style="justify-content:space-between"><h3>${esc(sy.name)}</h3><span class="chip ${s.warn.length?'warn':'live'}"><span class="dot"></span>${s.warn.length?'Check':'Fits'}</span></div>
+  <div class="plist">${powerLong(s.items)||'<span class="muted small">Nothing allocated</span>'}</div>
+  <div class="kv"><div><b>${f1(s.avg)} kW</b><span>expected average</span></div><div><b>${f1(s.peak)} kW</b><span>expected peak</span></div><div><b>${Math.round(s.battEnd)}%</b><span>battery at the end</span></div></div>
+  ${s.ph.map((v,i)=>{const pct=Math.min(100,v*LEARN.peakRatio/PHASE_MAX*100);return`<div class="ph"><b>${'RYB'[i]}</b><div class="bar"><i style="width:${pct}%;background:${pct>92?'var(--red)':pct>80?'var(--amber)':'var(--green)'}"></i></div><span>${f1(v)} avg kW</span></div>`}).join('')}
+  ${s.warn.length?`<div class="wn">${s.warn.map(esc).join('. ')}.</div>`:''}
+  <button class="btn l" style="margin-top:12px" data-act="logPlan" data-s="${s.id}">Log this for ${esc(sy.name)}</button></div>`}).join('')}</div>`:''}
+ <div class="ai" id="aiOut" ${PLAN.ai?'':'hidden'}></div></div>`}
+function sysMeta(s){const bits=[];if(s.inverterSn)bits.push('Inverter SN '+esc(s.inverterSn));if(s.loggerSn)bits.push('Logger SN '+esc(s.loggerSn));bits.push(s.deyeId?'Deye Cloud: linked ('+esc(s.deyeId)+')':'Deye Cloud: not linked yet');return bits.join(' · ')}
+function findProp(pid){for(const c of customers)for(const p of c.properties||[])if(p.id===pid)return{c,p};return{}}
+function nextHearts(n,skipId){const used=new Set(SYSTEMS.filter(x=>x.id!==skipId).flatMap(x=>x.hearts||[]));const out=[];let i=1;while(out.length<n){if(!used.has(i))out.push(i);i++}return out}
+function sysForm(pre={}){const s=pre.id?SYSTEMS.find(x=>x.id===pre.id):null;const cur=s?propOf(s.id).p:findProp(pre.p).p;const nextNo=Math.max(0,...SYSTEMS.map(x=>+(String(x.name).match(/(\d+)\s*$/)||[0,0])[1]))+1;
+ const hearts=s?s.hearts:nextHearts(4);
+ open(`<h2 id="dlgT">${s?'Edit '+esc(s.name):'Add a Brain'}</h2><p class="muted small" style="margin:0">A Brain is one inverter with its batteries. Serial numbers link it to Deye Cloud so live data and settings sync.</p>
+ <form id="sF" class="f" novalidate>
+ <label>Name<input name="name" value="${esc(s?.name||'GPS Brain '+nextNo)}" maxlength="40"></label>
+ <label>Property<select name="prop">${allProps().map(x=>`<option value="${esc(x.p.id)}" ${cur&&cur.id===x.p.id?'selected':''}>${esc(x.c.name+' · '+x.p.name)}</option>`).join('')}</select></label>
+ <label>Who owns it<select name="owner" id="sOwn">${['GridPeak','SmartBatt','Other partner'].map(o=>`<option ${((s?.owner||'GridPeak')===o||(o==='Other partner'&&s?.owner&&!['GridPeak','SmartBatt'].includes(s.owner)))?'selected':''}>${o}</option>`).join('')}</select></label>
+ <label id="sOtherW" ${s?.owner&&!['GridPeak','SmartBatt'].includes(s.owner)?'':'hidden'}>Partner name<input name="ownerOther" value="${esc(s?.owner&&!['GridPeak','SmartBatt'].includes(s.owner)?s.owner:'')}"></label>
+ <label>Inverter model<input name="model" value="${esc(s?.model||'Deye SUN-20K-SG05LP3')}" maxlength="60"></label>
+ <label>Number of batteries<input name="nb" type="number" min="1" max="12" value="${hearts.length}"></label>
+ <label class="full">GPS Heart numbers<input name="hearts" value="${hearts.join(', ')}" placeholder="e.g. 9, 10, 11, 12"></label>
+ <label>Inverter serial number<input name="inverterSn" value="${esc(s?.inverterSn||'')}" placeholder="From the inverter label" maxlength="40"></label>
+ <label>Logger serial number<input name="loggerSn" value="${esc(s?.loggerSn||'')}" placeholder="From the logger stick" maxlength="40"></label>
+ <label class="full">Deye Cloud device ID<input name="deyeId" value="${esc(s?.deyeId||'')}" placeholder="Fill in once the Brain is linked in the Deye app" maxlength="60"></label>
+ <div class="full err" id="fErr" role="alert"></div></form>
+ <div class="acts"><button class="btn l" data-act="close">Cancel</button><button class="btn g" data-act="saveSys" data-id="${esc(s?.id||'')}">${s?'Save changes':'Add Brain'}</button></div>`);
+ const F=$('#sF');F.addEventListener('submit',e=>e.preventDefault());
+ F.nb.addEventListener('change',()=>{const n=Math.max(1,Math.min(12,+F.nb.value||4));F.hearts.value=nextHearts(n,s?.id).join(', ')});
+ $('#sOwn').addEventListener('change',e=>{$('#sOtherW').hidden=e.target.value!=='Other partner'})}
+async function saveSys(id){const F=$('#sF'),err=$('#fErr'),fd=new FormData(F);const name=String(fd.get('name')).trim().slice(0,40);
+ if(!name)return err.textContent='Give the Brain a name.';if(SYSTEMS.some(x=>x.id!==id&&x.name.toLowerCase()===name.toLowerCase()))return err.textContent='Another Brain already has that name.';
+ const hearts=String(fd.get('hearts')).split(/[,\s]+/).map(Number).filter(n=>Number.isInteger(n)&&n>0);
+ if(!hearts.length)return err.textContent='List the GPS Heart numbers.';if(new Set(hearts).size!==hearts.length)return err.textContent='Each GPS Heart number can appear once.';
+ const clash=SYSTEMS.find(x=>x.id!==id&&(x.hearts||[]).some(h=>hearts.includes(h)));if(clash)return err.textContent=`Some of those Heart numbers already belong to ${clash.name}.`;
+ let owner=fd.get('owner');if(owner==='Other partner'){owner=String(fd.get('ownerOther')).trim().slice(0,40);if(!owner)return err.textContent='Add the partner’s name.'}
+ const sn=String(fd.get('inverterSn')).trim().slice(0,40);if(sn&&SYSTEMS.some(x=>x.id!==id&&x.inverterSn===sn))return err.textContent='That inverter serial is already on another Brain.';
+ const pid=fd.get('prop');const target=findProp(pid);if(!target.p)return err.textContent='Choose a property.';
+ const sid=id||('brain-'+Date.now().toString(36));const old=SYSTEMS.find(x=>x.id===sid);
+ const rec={name,hearts,owner,model:String(fd.get('model')).trim().slice(0,60)||'Deye SUN-20K-SG05LP3',inverterSn:sn,loggerSn:String(fd.get('loggerSn')).trim().slice(0,40),deyeId:String(fd.get('deyeId')).trim().slice(0,60),createdAt:old?.createdAt||new Date().toISOString(),updatedAt:new Date().toISOString()};
+ const i=SYSTEMS.findIndex(x=>x.id===sid);if(i>=0)SYSTEMS[i]={id:sid,...rec};else SYSTEMS.push({id:sid,...rec});
+ if(db){try{await db.doc('systems/'+sid).set(rec)}catch(e){toast('Couldn’t save the Brain. You may only have view access.');return}}
+ for(const c of customers){let changed=false;const props=(c.properties||[]).map(p=>{let sys=(p.systems||[]).filter(x=>x!==sid);if(p.id===pid)sys=[...sys,sid];if(sys.length!==(p.systems||[]).length||sys.some((x,j)=>x!==(p.systems||[])[j])){changed=true;return{...p,systems:sys}}return p});
+  if(changed){const {id:cid,...rest}=c;const crec={...rest,properties:props};await put('customers/'+cid,crec,{id:cid,...crec})}}
+ delete S[sid];close();location.hash='#s-'+sid;render()}
+function venueForm(pid){const {p}=findProp(pid);if(!p)return;VEN={pid,indoor:[...(p.venues?.indoor||[])],outdoor:[...(p.venues?.outdoor||[])]};
+ open(`<h2 id="dlgT">Venues at ${esc(p.name)}</h2><p class="muted small" style="margin:0">Indoor venues default to 5 kW from the venue and outdoor to 10 kW when logging a deployment.</p><div id="venEd"></div>
+ <div class="acts"><button class="btn l" data-act="close">Cancel</button><button class="btn g" data-act="saveVen">Save venues</button></div>`);renderVen()}
+let VEN=null;
+function renderVen(){const el=$('#venEd');if(!el)return;el.innerHTML=['indoor','outdoor'].map(t=>`<div class="eqcatbox"><b>${t==='indoor'?'Indoor':'Outdoor'}</b><div class="vlist">${VEN[t].map((v,i)=>`<span class="chip">${esc(v)}<button type="button" class="vx" data-act="venDel" data-t="${t}" data-i="${i}" aria-label="Remove ${esc(v)}">×</button></span>`).join('')||'<span class="small muted">None yet</span>'}</div>
+ <div class="row" style="margin-top:10px;flex-wrap:nowrap"><input class="vin" id="vin-${t}" placeholder="New ${t} venue" maxlength="40" style="flex:1;border:1px solid rgba(6,18,28,.18);border-radius:10px;padding:10px;font-size:16px;min-height:44px"><button type="button" class="btn l" data-act="venAdd" data-t="${t}">Add</button></div></div>`).join('')+'<div class="err" id="fErr" role="alert"></div>'}
+let depFilter='all';
+function depTable(list,showProp){return`<table class="stack"><thead><tr><th>When</th><th>Event</th><th>Venue</th><th>System</th><th>Powering</th><th>Status</th><th></th></tr></thead><tbody>${list.map(d=>{const st=dStatus(d);const s=SYSTEMS.find(x=>x.id===d.systemId);return`<tr><td data-l="When">${esc(fmtDay(d.date))} · ${esc(d.start)} to ${esc(d.end)}</td><td data-l="Event"><b>${esc(d.event||'Event')}</b>${d.crew?`<div class="small muted">Crew: ${esc(d.crew)}</div>`:''}</td><td data-l="Venue">${esc(d.venue)}<div class="small muted">${esc(d.venueType)}${showProp&&d.propertyName?' · '+esc(d.propertyName):''}</div></td><td data-l="System">${esc(s?.name||d.systemId)}</td><td data-l="Powering">${esc(powerShort(d))}${d.measured?`<div class="small muted">Measured ${f1(d.measured.avgKw)} kW avg, ${f1(d.measured.peakKw)} kW peak</div>`:''}</td><td data-l="Status">${st==='live'?chip('live','Live'):st==='upcoming'?chip('up','Upcoming'):chip('idle','Completed')}</td><td data-l="" style="white-space:nowrap"><button class="btn l" style="padding:6px 12px;min-height:36px" data-act="edit" data-id="${esc(d.id)}">Edit</button></td></tr>`}).join('')}</tbody></table>`}
+function vDeployments(){crumbs([['Deployments']]);const all=[...deployments].sort((a,b)=>dTimes(b)[0]-dTimes(a)[0]);const cnt=k=>all.filter(d=>dStatus(d)===k).length;const list=depFilter==='all'?all:all.filter(d=>dStatus(d)===depFilter);
+ return`<div class="head"><div><h1>Deployments</h1><p>Every time a system goes out to a venue. ${cnt('live')} live, ${cnt('upcoming')} upcoming, ${cnt('done')} completed.</p></div><button class="btn g" data-act="log">+ Log deployment</button></div>
+ <div class="tabs">${[['all','All'],['live','Live'],['upcoming','Upcoming'],['done','Completed']].map(([k,t])=>`<button class="${depFilter===k?'on':''}" data-act="filter" data-f="${k}">${t}</button>`).join('')}</div>
+ ${list.length?depTable(list,true):`<div class="empty">No deployments here yet. Log one to see the system go live on its page.</div>`}`}
+function vAlerts(){crumbs([['Alerts']]);const a=alerts();
+ return`<div class="head"><div><h1>Alerts</h1><p>Things the crew should look at now. These clear on their own once fixed.</p></div></div>
+ ${a.length?a.map(x=>`<div class="alert"><div class="ic" style="background:${x.lvl==='bad'?'#FDECEC;color:#A12C2F':'#FFF1D6;color:#7A4C00'}">!</div><div><b>${esc(x.t)}</b><div class="small muted">${esc(x.sys.name)} · ${esc(x.m)}</div></div><a class="btn l" href="#s-${x.sys.id}" style="text-decoration:none;padding:9px 14px">Open</a></div>`).join(''):`<div class="empty">All clear. Both systems are healthy.</div>`}`}
+
+function render(){learn();SYSTEMS.forEach(x=>{if(!S[x.id])initSys(x)});const h=(location.hash||'#customers').slice(1);let html='',r='customers';
+ if(h.startsWith('c-')){const c=customers.find(x=>x.id===h.slice(2));html=c?vCustomer(c):vCustomers()}
+ else if(h.startsWith('p-')){let found;for(const c of customers)for(const p of c.properties||[])if(p.id===h.slice(2))found=[c,p];html=found?vProperty(...found):vCustomers()}
+ else if(h.startsWith('s-')){const s=SYSTEMS.find(x=>x.id===h.slice(2));html=s?vSystem(s):vCustomers()}
+ else if(h==='deployments'){html=vDeployments();r='deployments'}else if(h==='alerts'){html=vAlerts();r='alerts'}else if(h==='learnings'){html=vLearn();r='learnings'}else html=vCustomers();
+ $('#view').innerHTML=html;if(r==='learnings'){renderEq('plan');const ao=$('#aiOut');if(ao&&PLAN.ai)ao.textContent=PLAN.ai;if(sampleFn)$('#aiBtn').hidden=!PLAN.result}document.querySelectorAll('#nav a').forEach(a=>a.classList.toggle('on',a.dataset.r===r));
+ const n=alerts().length,b=$('#alertN');b.hidden=!n;b.textContent=n;drawCharts()}
+
+/* dialogs */
+function open(html){$('#dlg').innerHTML=html;$('#ov').hidden=false;setTimeout(()=>$('#dlg input,#dlg select')?.focus(),30)}
+function close(){$('#ov').hidden=true;$('#dlg').innerHTML=''}
+function allProps(){const o=[];for(const c of customers)for(const p of c.properties||[])o.push({c,p});return o}
+function venueOpts(p,sel){const v=p?.venues||{};return`<option value="">Choose a venue</option>`+[['Indoor',v.indoor||[]],['Outdoor',v.outdoor||[]]].map(([g,a])=>a.length?`<optgroup label="${g}">${a.map(x=>`<option value="${esc(g+'|'+x)}" ${sel===g+'|'+x?'selected':''}>${esc(x)}</option>`).join('')}</optgroup>`:'').join('')}
+function logForm(pre={}){const d=pre.id?deployments.find(x=>x.id===pre.id):null;const sysId=d?.systemId||pre.s||(pre.p?(allProps().find(x=>x.p.id===pre.p)?.p.systems||[])[0]:SYSTEMS[0].id);
+ const pp=propOf(sysId).p;const now=new Date();
+ const its=pre.items||(d?itemsOf(d):[]);EDIT.dep={cats:[...new Set(its.map(x=>x.cat))],items:its.map(x=>({...x}))};
+ open(`<h2 id="dlgT">${d?'Edit deployment':'Log a deployment'}</h2><p class="muted small" style="margin:0">Pick the system, where it’s going and what it will power.</p>
+ <form id="depF" class="f" novalidate>
+ <label>System<select name="systemId" id="fSys">${SYSTEMS.map(s=>`<option value="${s.id}" ${s.id===sysId?'selected':''}>${esc(s.name)}</option>`).join('')}</select></label>
+ <label>Property<input id="fProp" value="${esc(pp?propOf(sysId).c.name+' · '+pp.name:'Not assigned')}" readonly></label>
+ <label class="full">Venue<select name="venue" id="fVen">${venueOpts(pp,d?d.venueType+'|'+d.venue:'')}</select></label>
+ <div class="full small muted" id="gHint">Indoor venues default to 5 kW from the venue, outdoor to 10 kW.</div>
+ <label class="full">Event name<input name="event" value="${esc(d?.event||'')}" placeholder="e.g. Mehta Sangeet"></label>
+ <label>Client or planner<input name="client" value="${esc(d?.client||'')}" placeholder="Optional"></label>
+ <label>Crew lead<input name="crew" value="${esc(d?.crew||'')}" placeholder="Optional"></label>
+ <label>Date<input type="date" name="date" value="${esc(d?.date||today())}"></label>
+ <label>Venue power allowed (kW)<input type="number" name="grid" min="0" max="20" step="0.5" value="${esc(d?.grid??5)}"></label>
+ <label>Start<input type="time" name="start" value="${esc(d?.start||hm(now))}"></label>
+ <label>End<input type="time" name="end" value="${esc(d?.end||hm(new Date(now.getTime()+5*36e5)))}"></label>
+ <div class="full"><div style="font-size:13px;font-weight:500;margin-bottom:6px">What is this system powering?</div><div id="eq-dep"></div></div>
+ <label class="full">Notes<textarea name="notes" rows="2" placeholder="Anything the next crew should know">${esc(d?.notes||'')}</textarea></label>
+ <div class="full err" id="fErr" role="alert"></div>
+ </form><div class="acts">${d?`<button class="btn r" data-act="del" data-id="${esc(d.id)}" style="margin-right:auto">Delete</button>`:''}<button class="btn l" data-act="close">Cancel</button><button class="btn g" data-act="save" data-id="${esc(d?.id||'')}">${d?'Save changes':'Log deployment'}</button></div>`);
+ $('#fSys').onchange=e=>{const x=propOf(e.target.value);$('#fProp').value=x.p?x.c.name+' · '+x.p.name:'Not assigned';$('#fVen').innerHTML=venueOpts(x.p,'')};
+ $('#depF').addEventListener('change',e=>{if(e.target.name==='venue'&&e.target.value){const kw=GRID_PRESET[e.target.value.split('|')[0]];if(kw!=null){$('#depF').grid.value=kw;$('#gHint').textContent=`${e.target.value.split('|')[0]} preset: ${kw} kW. Set Grid Peak Shaving ${kw*1000} W and Grid Charge ${chgA(kw)} A on the inverter.`}}$('#fErr').textContent=''});renderEq('dep');
+ $('#depF').addEventListener('submit',e=>e.preventDefault())}
+async function saveDep(id){const F=$('#depF'),fd=new FormData(F),err=$('#fErr');const sysId=fd.get('systemId');const {c,p}=propOf(sysId);const ven=fd.get('venue')||'';const items=cleanItems('dep');const eq=[...new Set(items.map(x=>x.cat))];
+ if(!p)return err.textContent='This system isn’t assigned to a property yet.';if(!ven)return err.textContent='Choose a venue first.';if(!fd.get('date')||!fd.get('start')||!fd.get('end'))return err.textContent='Add the date, start and end time.';const iv=checkItems('dep');if(iv)return err.textContent=iv;
+ const [vt,vn]=ven.split('|');const old=id?deployments.find(x=>x.id===id):null;
+ const rec={systemId:sysId,customerId:c.id,customerName:c.name,propertyId:p.id,propertyName:p.name,venue:vn,venueType:vt,event:String(fd.get('event')).trim().slice(0,80),client:String(fd.get('client')).trim().slice(0,80),crew:String(fd.get('crew')).trim().slice(0,60),date:fd.get('date'),start:fd.get('start'),end:fd.get('end'),grid:Math.max(0,Math.min(20,+fd.get('grid')||0)),equipment:eq,items,notes:String(fd.get('notes')).trim().slice(0,400),createdAt:old?.createdAt||new Date().toISOString(),updatedAt:new Date().toISOString()};
+ if(old?.endedAt)rec.endedAt=old.endedAt;if(old?.measured)rec.measured=old.measured;
+ const [s,e]=dTimes(rec);const clash=deployments.find(x=>x.id!==id&&x.systemId===sysId&&!x.endedAt&&(()=>{const[a,b]=dTimes(x);return a<e&&s<b})());
+ if(clash)return err.textContent=`${SYSTEMS.find(x=>x.id===sysId).name} is already booked at ${clash.venue} then.`;
+ const did=id||('d'+Date.now().toString(36)+Math.random().toString(36).slice(2,6));await put('deployments/'+did,rec,{id:did,...rec});close();location.hash='#s-'+sysId;render()}
+async function put(path,data,local){const [col,id]=path.split('/');const arr=col==='deployments'?deployments:customers;const i=arr.findIndex(x=>x.id===id);if(i>=0)arr[i]=local;else arr.push(local);
+ if(db){try{await db.doc(path).set(data)}catch(e){toast(e.code==='invalid_argument'?'You can view this page but not save changes.':'Couldn’t save just now. Try again.')}}}
+async function del(path){const [col,id]=path.split('/');const arr=col==='deployments'?deployments:customers;const i=arr.findIndex(x=>x.id===id);if(i>=0)arr.splice(i,1);if(db){try{await db.doc(path).delete()}catch(e){toast('Couldn’t delete just now.')}}}
+function toast(m){dbNote=`<p class="sample">${esc(m)}</p>`;render()}
+function custForm(){open(`<h2 id="dlgT">Add a customer</h2><form class="f" id="cF"><label class="full">Short name<input name="name" placeholder="e.g. IHCL"></label><label class="full">Full name<input name="full" placeholder="Optional"></label><div class="full err" id="fErr"></div></form><div class="acts"><button class="btn l" data-act="close">Cancel</button><button class="btn g" data-act="saveCust">Add customer</button></div>`)}
+function propForm(cid){const used=new Set(customers.flatMap(c=>(c.properties||[]).flatMap(p=>p.systems||[])));open(`<h2 id="dlgT">Add a property</h2><form class="f" id="pF"><label>Property name<input name="name" placeholder="e.g. Taj Mahal Palace"></label><label>City<input name="city" placeholder="Mumbai"></label><label class="full">Indoor venues, one per line<textarea name="indoor" rows="4"></textarea></label><label class="full">Outdoor venues, one per line<textarea name="outdoor" rows="3"></textarea></label><div class="full"><div style="font-size:13px;font-weight:500;margin-bottom:6px">Systems based here</div><div class="picks">${SYSTEMS.map(s=>`<label><input type="checkbox" name="sys" value="${s.id}" ${used.has(s.id)?'disabled':''}>${esc(s.name)}${used.has(s.id)?' (in use)':''}</label>`).join('')}</div></div><div class="full err" id="fErr"></div></form><div class="acts"><button class="btn l" data-act="close">Cancel</button><button class="btn g" data-act="saveProp" data-c="${esc(cid)}">Add property</button></div>`)}
+const lines=s=>String(s||'').split('\n').map(x=>x.trim()).filter(Boolean).slice(0,30);
+
+document.addEventListener('click',async e=>{const b=e.target.closest('[data-act]');if(b){const a=b.dataset.act;
+ if(a==='log'){e.preventDefault();logForm({p:b.dataset.p,s:b.dataset.s})}
+ else if(a==='edit')logForm({id:b.dataset.id});else if(a==='close')close();else if(a==='save')saveDep(b.dataset.id||null);
+ else if(a==='del'){if(b.dataset.sure){await del('deployments/'+b.dataset.id);close();render()}else{b.dataset.sure=1;b.textContent='Tap again to delete'}}
+ else if(a==='end'){e.preventDefault();if(b.dataset.sure){const d=deployments.find(x=>x.id===b.dataset.id);if(d){const {id,...rest}=d;const sysx=SYSTEMS.find(x=>x.id===d.systemId);if(sysx&&S[d.systemId]?.dep!==d.id)initSys(sysx);const st=S[d.systemId];const hrs=Math.max(.05,(Date.now()-dTimes(d)[0])/36e5);const rec={...rest,endedAt:new Date().toISOString(),end:hm(new Date()),measured:st?{avgKw:+((st.loadE||0)/hrs).toFixed(2),peakKw:+(st.peak||0).toFixed(2),kwh:+(st.loadE||0).toFixed(1),hrs:+hrs.toFixed(2)}:null};await put('deployments/'+id,rec,{id,...rec})}render()}else{b.dataset.sure=1;b.textContent='Tap again to end'}}
+ else if(a==='filter'){depFilter=b.dataset.f;render()}
+ else if(a==='ctrl'){e.preventDefault();ctrlForm(b.dataset.s)}
+ else if(a==='preset'){const p=PRESETS.find(x=>x.id===b.dataset.p),F=$('#ctrlF');for(const [k,v] of Object.entries(p.v)){if(typeof v==='boolean')F[k].checked=v;else F[k].value=v}F.dispatchEvent(new Event('change'))}
+ else if(a==='ctrlSend')ctrlSend(b.dataset.s,b);
+ else if(a==='eqAdd'){EDIT[b.dataset.k].items.push({cat:b.dataset.c,type:'',qty:1,w:0,ph:'Auto'});renderEq(b.dataset.k);const ins=document.querySelectorAll(`#eq-${b.dataset.k} .ety`);ins[ins.length-1]?.focus()}
+ else if(a==='eqDel'){EDIT[b.dataset.k].items.splice(+b.dataset.i,1);renderEq(b.dataset.k)}
+ else if(a==='toPlan'){EDIT.plan={cats:[...EDIT.dep.cats],items:EDIT.dep.items.map(x=>({...x}))};PLAN.result=null;PLAN.ai='';close();location.hash='#learnings'}
+ else if(a==='doPlan'){PLAN.type=$('#pType').value;PLAN.hours=Math.max(1,Math.min(24,+$('#pHours').value||5));PLAN.sys=[...document.querySelectorAll('.psys:checked')].map(x=>x.value);const iv=checkItems('plan');if(iv)return $('#pErr').textContent=iv;if(!PLAN.sys.length)return $('#pErr').textContent='Pick at least one system.';PLAN.result=planSplit();PLAN.ai='';render();$('#planner')?.scrollIntoView({block:'start'})}
+ else if(a==='logPlan'){const s=PLAN.result?.find(x=>x.id===b.dataset.s);if(s)logForm({s:s.id,items:s.items.map(x=>({...x}))})}
+ else if(a==='askAI')askAI(b);
+ else if(a==='addSys'){e.preventDefault();sysForm({p:b.dataset.p})}
+ else if(a==='editSys'){e.preventDefault();sysForm({id:b.dataset.s})}
+ else if(a==='saveSys')saveSys(b.dataset.id||null);
+ else if(a==='venues'){e.preventDefault();venueForm(b.dataset.p)}
+ else if(a==='venAdd'){const t=b.dataset.t,inp=$('#vin-'+t),v=inp.value.trim().slice(0,40);if(!v){$('#fErr').textContent='Type a venue name first.';return}if([...VEN.indoor,...VEN.outdoor].some(x=>x.toLowerCase()===v.toLowerCase())){$('#fErr').textContent='That venue is already listed.';return}VEN[t].push(v);renderVen();$('#vin-'+t)?.focus()}
+ else if(a==='venDel'){VEN[b.dataset.t].splice(+b.dataset.i,1);renderVen()}
+ else if(a==='saveVen'){const {c,p}=findProp(VEN.pid);if(!c)return;const props=c.properties.map(x=>x.id===p.id?{...x,venues:{indoor:VEN.indoor,outdoor:VEN.outdoor}}:x);const {id:cid,...rest}=c;const crec={...rest,properties:props};await put('customers/'+cid,crec,{id:cid,...crec});close();render()}
+ else if(a==='addCust')custForm();else if(a==='addProp')propForm(b.dataset.c);
+ else if(a==='saveCust'){const fd=new FormData($('#cF'));const name=String(fd.get('name')).trim().slice(0,40);if(!name)return $('#fErr').textContent='Add a name.';let id=slug(name);if(customers.some(c=>c.id===id))id+='-'+Date.now().toString(36).slice(-3);const rec={name,full:String(fd.get('full')).trim().slice(0,80),properties:[]};await put('customers/'+id,rec,{id,...rec});close();location.hash='#c-'+id;render()}
+ else if(a==='saveProp'){const fd=new FormData($('#pF'));const c=customers.find(x=>x.id===b.dataset.c);const name=String(fd.get('name')).trim().slice(0,60);if(!name)return $('#fErr').textContent='Add the property name.';let pid=slug(name);if(allProps().some(x=>x.p.id===pid))pid+='-'+Date.now().toString(36).slice(-3);
+  const p={id:pid,name,city:String(fd.get('city')).trim().slice(0,40),venues:{indoor:lines(fd.get('indoor')),outdoor:lines(fd.get('outdoor'))},systems:fd.getAll('sys')};const {id,...rest}=c;const rec={...rest,properties:[...(c.properties||[]),p]};await put('customers/'+id,rec,{id,...rec});close();location.hash='#p-'+pid;render()}
+ return}
+ if(e.target.id==='ov')close()});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('#ov').hidden)close();if(e.key==='Enter'&&e.target.classList?.contains('vin')){e.preventDefault();e.target.nextElementSibling?.click()}});
+$('#logBtn').onclick=()=>{const h=location.hash.slice(1);logForm(h.startsWith('s-')?{s:h.slice(2)}:h.startsWith('p-')?{p:h.slice(2)}:{})};
+addEventListener('hashchange',()=>{scrollTo(0,0);render()});
+
+let sampleFn=null;
+async function askAI(btn){if(!sampleFn||!PLAN.result)return;const out=$('#aiOut');out.hidden=false;out.textContent='Thinking…';btn.disabled=true;
+ const hist=deployments.filter(d=>d.measured&&itemsOf(d).length).slice(-25).map(d=>`- ${d.venueType} ${d.venue}: ${itemsOf(d).map(x=>`${x.qty}x ${x.type} (${x.w}W)`).join(', ')} -> measured avg ${d.measured.avgKw} kW, peak ${d.measured.peakKw} kW over ${d.measured.hrs} h`).join('\n')||'No measured events yet.';
+ const plan=PLAN.result.map(s=>`${SYSTEMS.find(x=>x.id===s.id).name}: ${s.items.map(x=>`${x.qty}x ${x.type} ${x.w}W phase ${x.ph}`).join(', ')}; expected avg ${f1(s.avg)} kW, peak ${f1(s.peak)} kW, phases R/Y/B ${s.ph.map(f1).join('/')} kW avg, battery at end ${Math.round(s.battEnd)}%`).join('\n');
+ const prompt=`You advise a rental battery power company on splitting event equipment across battery systems. Each system: Deye 20 kW three-phase hybrid inverter (about ${PHASE_MAX} kW per phase), 61 kWh usable LiFePO4 battery, battery output up to ${BATT_MAX} kW. Venue power available per system: ${GRID_PRESET[PLAN.type]} kW (${PLAN.type}). Event length: ${PLAN.hours} hours.\n\nLearned real draw as a share of rated watts: ${CATS.map(c=>c+' '+Math.round(factor(c)*100)+'%').join(', ')}. Peaks are about ${f1(LEARN.peakRatio)}x average.\n\nPast events:\n${hist}\n\nProposed split:\n${plan}\n\nReview the split. In at most 140 words of plain text with short bullet lines starting with "- ", say whether it is safe, what to move between systems or phases and why, and one thing the crew should watch on the night. Do not use em dashes or en dashes.`;
+ try{const {text}=await sampleFn(prompt,{onText:({text})=>{out.textContent=text}});PLAN.ai=text;out.textContent=text}catch(e){out.textContent=e.text||'';if(e.code==='not_granted'||e.code==='sampling_disabled'){sampleFn=null;btn.hidden=true;out.textContent='Claude isn’t available on this page for your account.'}else if(e.code==='rate_limited')out.textContent+='\n\nToo many requests just now. Try again in a minute.';else if(e.code!=='cancelled')out.textContent+='\n\nCouldn’t finish the review. Try again.'}finally{btn.disabled=false}}
+(async()=>{try{sampleFn=window.GP_AI||null}catch(e){sampleFn=null}if(sampleFn&&location.hash==='#learnings'&&PLAN.result)$('#aiBtn')&&($('#aiBtn').hidden=false)})();
+/* data */
+customers=JSON.parse(JSON.stringify(DEFAULT_CUSTOMERS));
+SYSTEMS.forEach(initSys);tick();render();
+setInterval(()=>{tick();if($('#ov').hidden&&location.hash!=='#learnings')render();else{const n=alerts().length,b=$('#alertN');b.hidden=!n;b.textContent=n}},2000);
+(async()=>{try{db=window.GP_DB}catch(e){db=null}
+ if(!db){dbNote='<p class="sample">Changes are kept only while this page is open here.</p>';render();return}
+ const timer=setTimeout(()=>{dbNote='<p class="sample">Can’t reach saved data yet. Showing what’s on this screen.</p>';render()},10000);
+ let gotC=false;
+ db.collection('customers').onSnapshot(s=>{clearTimeout(timer);if(!s.metadata.fromCache)dbNote='';if(s.size||gotC||!s.metadata.fromCache){customers=s.docs.map(d=>({id:d.id,...d.data()}));gotC=true}render()},()=>{clearTimeout(timer)});
+ db.collection('deployments').onSnapshot(s=>{deployments=s.docs.map(d=>({id:d.id,...d.data()}));render()},()=>{});
+ db.collection('systems').onSnapshot(s=>{if(s.empty&&s.metadata.fromCache)return;if(!s.empty){SYSTEMS=s.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>String(a.createdAt||'').localeCompare(String(b.createdAt||''))||a.name.localeCompare(b.name,undefined,{numeric:true}))}render()},()=>{});
+ db.collection('controls').onSnapshot(s=>{const o={};s.docs.forEach(d=>o[d.id]=d.data());controls=o;render()},()=>{});
+ db.collection('commands').orderBy('at','desc').limit(40).onSnapshot(s=>{commands=s.docs.map(d=>({id:d.id,...d.data()}));render()},()=>{});
+ whoAmI=String(window.GP_USER?.name||window.GP_USER?.email||whoAmI).slice(0,40);
+})();
+};
+window.bootClient=function(P){
+const $=s=>document.querySelector(s);
+const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const pad=n=>String(n).padStart(2,'0');const hm=d=>pad(d.getHours())+':'+pad(d.getMinutes());
+const f1=n=>(Math.round(n*10)/10).toFixed(1);
+const fdur=h=>{if(!isFinite(h))return'All night';const m=Math.round(h*60);return m>=60?Math.floor(m/60)+'h '+pad(m%60)+'m':m+' min'};
+const USABLE=15.27,H=36e5,L_PER_KWH=0.33,CO2_PER_L=2.68;
+const CATS=['Sound','LED','Lights','SFX','Others'];
+const DUTY={Sound:.45,LED:.55,Lights:.7,SFX:.35,Others:.8};
+const LEGACY={'Light':'Lights','LED Wall':'LED','Custom':'Others'};const LEG_W={Lights:4500,LED:6000,Sound:3000,SFX:2500,Others:2000};
+const catOf=e=>LEGACY[e]||e;
+const itemsOf=d=>{if(!d)return[];if(d.items?.length)return d.items;return(d.equipment||[]).map(e=>({cat:catOf(e),type:catOf(e),qty:1,w:LEG_W[catOf(e)]||2000}))};
+const powerShort=d=>{const by={};itemsOf(d).forEach(x=>by[x.cat]=(by[x.cat]||0)+x.qty);return CATS.filter(c=>by[c]).map(c=>c+' '+by[c]).join(' · ')};
+const today=()=>{const d=new Date();return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate())};
+function dTimes(d){const s=new Date(d.date+'T'+(d.start||'00:00'));let e=new Date(d.date+'T'+(d.end||'23:59'));if(e<=s)e=new Date(e.getTime()+864e5);return[s,e]}
+function dStatus(d,now=new Date()){if(d.endedAt)return'done';const[s,e]=dTimes(d);if(now<s)return'upcoming';if(now<e)return'live';return'done'}
+const dayLabel=s=>{const d=new Date(s+'T00:00'),t=new Date(today()+'T00:00');const n=Math.round((d-t)/864e5);if(n===0)return'Today';if(n===1)return'Tomorrow';if(n===-1)return'Yesterday';return d.toLocaleDateString('en-IN',{day:'numeric',month:'short'})};
+
+let customer=null,systems=[],deps=[],evFilter='all',loaded=false;
+const liveFor=id=>deps.find(d=>d.systemId===id&&dStatus(d)==='live');
+const capOf=s=>(s.hearts?.length||4)*USABLE;
+const props=()=>customer?.properties||[];
+const sysOfProp=p=>(p.systems||[]).map(id=>systems.find(s=>s.id===id)).filter(Boolean);
+
+/* live figures: simulated until the readings pipeline is connected (replace with the latest reading per system) */
+const S={};
+function loadOf(d,t){if(!d)return 0;const k=itemsOf(d).reduce((a,x)=>a+x.qty*x.w/1000*(DUTY[x.cat]??.6),0);return Math.max(.5,k*(1+.08*Math.sin(t/37e3)+(Math.random()-.5)*.08))}
+function step(st,d,t,dt,cap){const load=loadOf(d,t),g=Math.min(load,d?+(d.grid??5):0),b=Math.min(18,load-g);st.soc=Math.max(0,st.soc-b*dt/3600/cap*100);st.energy+=load*dt/3600;st.last={load,g,b,t}}
+function stOf(s){const d=liveFor(s.id);let st=S[s.id];if(!st||st.dep!==(d?.id||null)){st={dep:d?.id||null,soc:100,energy:0,hist:[],last:{load:0,g:0,b:0}};if(d){const now=Date.now();for(let t=dTimes(d)[0].getTime();t<now;t+=60e3){step(st,d,t,60,capOf(s));st.hist.push({t,load:st.last.load,soc:st.soc})}}S[s.id]=st}return st}
+function tick(){const t=Date.now();systems.forEach(s=>{const st=stOf(s),d=liveFor(s.id);if(!d)return;step(st,d,t,3,capOf(s));const h=st.hist;if(!h.length||t-h[h.length-1].t>20e3)h.push({t,load:st.last.load,soc:st.soc})})}
+const info=s=>{const st=stOf(s),d=liveFor(s.id);const kwh=st.soc/100*capOf(s);const h=st.last.b>.2?kwh/st.last.b:Infinity;const end=d?dTimes(d)[1]:null;const need=end?(end-Date.now())/H:0;return{h,ok:h>=need,finish:new Date(Date.now()+h*H),end}};
+
+function gauge(soc){const r=62,c=2*Math.PI*r,col=soc<20?'#E5484D':soc<30?'#E8950C':'#16B8D6';return`<svg class="gauge" viewBox="0 0 150 150" role="img" aria-label="Battery ${Math.round(soc)} percent"><circle cx="75" cy="75" r="${r}" fill="none" stroke="#EEF2EF" stroke-width="14"/><circle cx="75" cy="75" r="${r}" fill="none" stroke="${col}" stroke-width="14" stroke-linecap="round" stroke-dasharray="${c*soc/100} ${c}" transform="rotate(-90 75 75)"/><text x="75" y="78" text-anchor="middle" font-size="32" fill="#06121C">${Math.round(soc)}%</text><text x="75" y="100" text-anchor="middle" font-size="12" fill="#5B6B76" font-family="Inter">battery</text></svg>`}
+function mix(l){const tot=Math.max(l.load,.01),g=l.g/tot*100,b=l.b/tot*100;return`<div class="mix" aria-hidden="true"><i style="width:${g}%;background:var(--violet)"></i><i style="width:${b}%;background:var(--cyan)"></i></div><div class="legend"><span><i style="background:var(--violet)"></i>Hotel power ${Math.round(g)}%</span><span><i style="background:var(--cyan)"></i>GridPeak battery ${Math.round(b)}%</span></div>`}
+function card(s,link){const d=liveFor(s.id),st=stOf(s);
+ if(!d){const inner=`<div class="row between"><h2 style="font-size:22px">${esc(s.name)}</h2><span class="chip idle"><span class="dot"></span>On standby</span></div><p class="muted" style="margin:10px 0 0">Charged and ready for the next event.</p>`;return link?`<a class="card" href="#s-${esc(s.id)}">${inner}</a>`:`<div class="card">${inner}</div>`}
+ const i=info(s),[ds,de]=dTimes(d);
+ const inner=`<div class="row between"><div><h2 style="font-size:24px">${esc(d.event||'Event')}</h2><div class="muted small" style="margin-top:4px">${esc(d.venue)} · ${esc(d.venueType||'')} · ${hm(ds)} to ${hm(de)}</div></div><span class="chip live"><span class="dot"></span>Powering now</span></div>
+ <div class="hero">${gauge(st.soc)}<div class="stats"><div><div class="big">${fdur(i.h)}</div><span>of power left at this level</span></div><div><div class="big">${f1(st.last.load)} kW</div><span>being used right now</span></div></div></div>
+ ${mix(st.last)}<div class="eq">${powerShort(d).split(' · ').filter(Boolean).map(x=>`<span class="chip">${esc(x)}</span>`).join('')}</div>
+ <div class="note ${i.ok?'ok':'warn'}">${i.ok?`Comfortably covers the event until ${hm(de)}.`:`At this level power lasts until about ${hm(i.finish)}. Our crew is on it.`}</div>
+ <p class="small muted" style="margin:12px 0 0">${esc(s.name)}</p>`;
+ return link?`<a class="card" href="#s-${esc(s.id)}">${inner}</a>`:`<div class="card">${inner}</div>`}
+function events(pid){const list=deps.filter(d=>!pid||d.propertyId===pid).map(d=>{const st=dStatus(d),s=systems.find(x=>x.id===d.systemId);const kwh=st==='done'?d.measured?.kwh:st==='live'&&s?stOf(s).energy:null;return{d,st,s,kwh,sort:dTimes(d)[0].getTime()}});
+ return{live:list.filter(e=>e.st==='live'),up:list.filter(e=>e.st==='upcoming').sort((a,b)=>a.sort-b.sort),done:list.filter(e=>e.st==='done').sort((a,b)=>b.sort-a.sort)}}
+function evSection(pid){const {live,up,done}=events(pid);const sets={all:[...live,...up,...done],live,upcoming:up,done};const list=sets[evFilter];
+ const chipFor=st=>st==='live'?'<span class="chip live"><span class="dot"></span>Live</span>':st==='upcoming'?'<span class="chip up"><span class="dot"></span>Upcoming</span>':'<span class="chip done"><span class="dot"></span>Completed</span>';
+ return`<div class="tabs" role="group" aria-label="Filter events">${[['all','All'],['live','Live'],['upcoming','Upcoming'],['done','Completed']].map(([k,t])=>`<button class="${evFilter===k?'on':''}" data-f="${k}" aria-pressed="${evFilter===k}">${t}<span class="c">${sets[k].length}</span></button>`).join('')}</div>
+ ${list.length?`<table class="stack"><thead><tr><th>When</th><th>Event</th><th>Venue</th><th>System</th><th>Powering</th><th>Status</th><th class="n">Energy</th><th class="n">Diesel saved</th></tr></thead><tbody>${list.map(e=>`<tr><td data-l="When">${esc(dayLabel(e.d.date))} · ${esc(e.d.start)} to ${esc(e.d.end)}</td><td data-l="Event"><b>${esc(e.d.event||'Event')}</b></td><td data-l="Venue">${esc(e.d.venue)}</td><td data-l="System">${esc(e.s?.name||'')}</td><td data-l="Powering">${esc(powerShort(e.d))}</td><td data-l="Status">${chipFor(e.st)}</td><td data-l="Energy" class="n">${e.kwh!=null?f1(e.kwh)+' kWh':''}</td><td data-l="Diesel saved" class="n">${e.kwh!=null?Math.round(e.kwh*L_PER_KWH)+' L':''}</td></tr>`).join('')}</tbody></table>`:`<div class="empty">No events here yet.</div>`}`}
+function impact(pid){const {live,done}=events(pid);const kwh=[...live,...done].reduce((a,e)=>a+(e.kwh||0),0);const L=kwh*L_PER_KWH;return`<div class="impact"><div><b>${Math.round(kwh)} kWh</b><span>clean power delivered</span></div><div><b>${Math.round(L)} L</b><span>diesel not burned</span></div><div><b>${Math.round(L*CO2_PER_L)} kg</b><span>CO₂ kept out of the air</span></div><div><b>${live.length+done.length}</b><span>events powered silently</span></div></div>`}
+function chart(){const el=document.querySelector('.chart');if(!el)return;const s=systems.find(x=>x.id===el.dataset.s);if(!s)return;const h=stOf(s).hist,svg=el.querySelector('svg');if(h.length<2){svg.innerHTML='';return}
+ const W=el.clientWidth,Hh=el.clientHeight,P={l:34,r:44,t:10,b:24},t0=h[0].t,t1=h[h.length-1].t,mx=Math.max(5,...h.map(p=>p.load))*1.15;
+ const x=t=>P.l+(t-t0)/(t1-t0||1)*(W-P.l-P.r),y=v=>Hh-P.b-v/mx*(Hh-P.t-P.b),ys=v=>Hh-P.b-v/100*(Hh-P.t-P.b);let g='';
+ for(let i=0;i<=4;i++){g+=`<line x1="${P.l}" x2="${W-P.r}" y1="${y(mx/4*i)}" y2="${y(mx/4*i)}" stroke="#EEF2EF"/><text x="${P.l-6}" y="${y(mx/4*i)+4}" text-anchor="end" font-size="11" fill="#5B6B76">${Math.round(mx/4*i)}</text><text x="${W-P.r+6}" y="${y(mx/4*i)+4}" font-size="11" fill="#16B8D6">${25*i}%</text>`}
+ svg.innerHTML=g+`<path d="M${x(t0)},${y(0)} ${h.map(p=>`L${x(p.t)},${y(p.load)}`).join(' ')} L${x(t1)},${y(0)}Z" fill="rgba(30,219,142,.22)" stroke="#0FB873" stroke-width="2"/><path d="${h.map((p,i)=>`${i?'L':'M'}${x(p.t)},${ys(p.soc)}`).join(' ')}" fill="none" stroke="#16B8D6" stroke-width="2.5" stroke-dasharray="5 4"/><text x="${P.l}" y="${Hh-6}" font-size="11" fill="#5B6B76">${hm(new Date(t0))}</text><text x="${W-P.r}" y="${Hh-6}" text-anchor="end" font-size="11" fill="#5B6B76">now</text>`}
+const note=()=>P.demo?'<p class="sample">Demo data. Live figures appear once your systems are connected.</p>':'';
+function crumbs(l){$('#crumbs').innerHTML=l.map((c,i)=>i<l.length-1?`<a href="#${c[1]}">${esc(c[0])}</a><span style="opacity:.5">›</span>`:`<span style="color:var(--ink);font-weight:500">${esc(c[0])}</span>`).join('')}
+function vProps(){crumbs([['Your properties']]);return`<div class="head"><h1>Your GridPeak power</h1><p>Silent battery power across ${esc(customer?.name||'your')} properties. Choose a property to see what’s running right now.</p></div>
+ ${props().length?`<div class="grid">${props().map(p=>{const ss=sysOfProp(p),lv=ss.filter(s=>liveFor(s.id));return`<a class="card" href="#p-${esc(p.id)}"><div class="row between"><h2 style="font-size:24px">${esc(p.name)}</h2>${lv.length?`<span class="chip live"><span class="dot"></span>${lv.length} powering now</span>`:'<span class="chip idle"><span class="dot"></span>All on standby</span>'}</div><p class="muted" style="margin:6px 0 14px">${esc(p.city||'')} · ${ss.length} GridPeak ${ss.length===1?'system':'systems'}</p>${lv.map(s=>{const d=liveFor(s.id);return`<div class="row between" style="padding:8px 0;border-top:1px solid var(--line)"><span><b>${esc(d.venue)}</b> <span class="muted small">· ${esc(d.event||'')}</span></span><span class="small">${Math.round(stOf(s).soc)}% · ${fdur(info(s).h)} left</span></div>`}).join('')}</a>`}).join('')}</div>`:'<div class="empty">No properties yet.</div>'}
+ ${impact()}${note()}`}
+function vProp(p){crumbs([['Your properties','properties'],[p.name]]);const ss=sysOfProp(p);return`<div class="head"><h1>${esc(p.name)}</h1><p>${ss.length} GridPeak ${ss.length===1?'system':'systems'} on site. Tap one for live details.</p></div>${ss.length?`<div class="grid">${ss.map(s=>card(s,true)).join('')}</div>`:'<div class="empty">No systems at this property yet.</div>'}${note()}<div class="sec"><h2>Events at ${esc(p.name)}</h2>${evSection(p.id)}</div>`}
+function vSys(s){const p=props().find(x=>(x.systems||[]).includes(s.id));const d=liveFor(s.id);crumbs([['Your properties','properties'],...(p?[[p.name,'p-'+p.id]]:[]),[s.name]]);
+ return`<div class="head"><h1>${esc(d?d.event||'Event':s.name)}</h1><p>${d?`${esc(d.venue)}${p?', '+esc(p.name):''} · powered by ${esc(s.name)}`:esc(p?.name||'')}</p></div>${card(s,false)}
+ ${d?`<div class="card sec"><div class="row between"><h3>Since the event began</h3><div class="legend" style="margin:0"><span><i style="background:#0FB873"></i>Power used, kW</span><span><i style="background:#16B8D6"></i>Battery %</span></div></div><div class="chart" data-s="${esc(s.id)}"><svg role="img" aria-label="Power used and battery level since the event began"></svg></div></div>`:''}${note()}`}
+function vEvents(){crumbs([['Events']]);return`<div class="head"><h1>Your events</h1><p>Every event GridPeak has powered or is booked to power across your properties.</p></div>${evSection()}${note()}`}
+function render(){if(!loaded){$('#view').innerHTML='<p class="muted">Loading your properties…</p>';return}const h=location.hash.slice(1);let html,r='properties';
+ if(h==='events'){html=vEvents();r='events'}else if(h.startsWith('p-')){const p=props().find(x=>x.id===h.slice(2));html=p?vProp(p):vProps()}else if(h.startsWith('s-')){const s=systems.find(x=>x.id===h.slice(2)&&props().some(p=>(p.systems||[]).includes(x.id)));html=s?vSys(s):vProps()}else html=vProps();
+ $('#view').innerHTML=html;document.querySelectorAll('#nav a').forEach(a=>a.classList.toggle('on',a.dataset.r===r));$('#custName').textContent=customer?.name||'';chart()}
+addEventListener('hashchange',()=>{scrollTo(0,0);render()});
+document.addEventListener('click',e=>{const b=e.target.closest('.tabs button[data-f]');if(b){evFilter=b.dataset.f;render()}});
+const ro=new ResizeObserver(()=>chart());ro.observe(document.body);
+const db=window.GP_DB;let got=0;const ready=()=>{if(++got>=3)loaded=true;render()};let f1st=[true,true,true];
+const once=i=>{if(f1st[i]){f1st[i]=false;ready()}else render()};
+db.collection('customers').onSnapshot(s=>{customer=s.docs.map(d=>({id:d.id,...d.data()})).find(c=>c.id===P.customerId)||null;once(0)},()=>once(0));
+db.collection('systems').onSnapshot(s=>{systems=s.docs.map(d=>({id:d.id,...d.data()}));once(1)},()=>once(1));
+db.collection('deployments').onSnapshot(s=>{deps=s.docs.map(d=>({id:d.id,...d.data()})).filter(d=>d.customerId===P.customerId);once(2)},()=>once(2));
+render();setInterval(()=>{tick();render()},3000);
+};
+
+</script>
+</body>
+</html>
