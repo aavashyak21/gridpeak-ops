@@ -874,6 +874,7 @@ render();setInterval(()=>{tick();render()},3000);
   async function enable(){
     if(!window.GP_USER||window.GP_USER.demo||!SB)return msg('Phone alerts need a real login, not the demo login.');
     const ios=/iPhone|iPad|iPod/.test(navigator.userAgent),standalone=window.matchMedia('(display-mode: standalone)').matches||navigator.standalone;
+    if(window.Capacitor&&window.Capacitor.isNativePlatform&&window.Capacitor.isNativePlatform())return msg('Alerts inside the APK need a Firebase setup. For now, open the website in Chrome and use Add to Home screen for alerts.');
     if(!('serviceWorker'in navigator)||!('PushManager'in window)||!('Notification'in window))
       return msg(ios&&!standalone?'On iPhone: tap Share, then Add to Home Screen, and open GridPeak from the home screen. Then try again.':'This browser can’t show phone alerts. Try Chrome.');
     const perm=await Notification.requestPermission();if(perm!=='granted')return msg('Alerts are blocked. Allow notifications for this site in your browser settings.');

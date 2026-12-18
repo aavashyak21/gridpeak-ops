@@ -1,0 +1,29 @@
+name: Build BMS APK
+on: [workflow_dispatch, push]
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 21 }
+      - name: Prepare BMS app folder
+        run: |
+          mkdir -p bmsapk/www/lib
+          cp package.json package-lock.json bmsapk/
+          cp -r www/bms/. bmsapk/www/
+          cp www/lib/supabase.js bmsapk/www/lib/
+          sed -i 's#\.\./lib/supabase\.js#lib/supabase.js#' bmsapk/www/index.html
+          echo '{"appId":"tech.aavashyak.gridpeakbms","appName":"GridPeak BMS","webDir":"www"}' > bmsapk/capacitor.config.json
+      - run: npm ci
+        working-directory: bmsapk
+      - run: npx cap add android && npx cap sync android
+        working-directory: bmsapk
+      - run: cd android && ./gradlew assembleDebug
+        working-directory: bmsapk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: GridPeak-BMS-APK
+          path: bmsapk/android/app/build/outputs/apk/debug/app-debug.apk
